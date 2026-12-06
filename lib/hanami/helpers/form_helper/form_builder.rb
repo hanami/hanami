@@ -152,8 +152,8 @@ module Hanami
         #   # <%= f.text_field "address.suburb" %>
         #
         #   =>
-        #   <input type="text" name="delivery[customer_name]" id="delivery-customer-name" value="">
         #   <input type="text" name="delivery[address][street]" id="delivery-address-street" value="">
+        #   <input type="text" name="delivery[address][suburb]" id="delivery-address-suburb" value="">
         #
         # @example Multiple levels of nesting
         #   <% f.fields_for "address" do |fa| %>
@@ -186,7 +186,7 @@ module Hanami
         # Yields to the given block for each element in the matching collection value, and applies
         # the base input name to all fields within the block.
         #
-        # Use this whenever generating form fields for an collection of nested fields.
+        # Use this whenever generating form fields for a collection of nested fields.
         #
         # @param name [String] the input name, also used as the base input name for all fields
         #   within the block
@@ -200,8 +200,8 @@ module Hanami
         #   <% end %>
         #
         #   =>
-        #   <input type="text" name="delivery[addresses][][street]" id="delivery-address-0-street" value="">
-        #   <input type="text" name="delivery[addresses][][street]" id="delivery-address-1-street" value="">
+        #   <input type="text" name="delivery[addresses][][street]" id="delivery-addresses-0-street" value="">
+        #   <input type="text" name="delivery[addresses][][street]" id="delivery-addresses-1-street" value="">
         #
         # @example Yielding index and value
         #   <% f.fields_for_collection("bill.addresses") do |fa, i, address| %>
@@ -249,7 +249,7 @@ module Hanami
         #
         #   @example HTML attributes
         #     <%= f.label("book.title", class: "form-label") %>
-        #     # => <label for="book-title" class="form-label">Title</label>
+        #     # => <label class="form-label" for="book-title">Title</label>
         #
         # @overload label(content, **attributes)
         #   Returns a label tag for the field name given as `for:`, with the given content string as
@@ -263,8 +263,8 @@ module Hanami
         #     <%= f.label("Title", for: "book.extended_title") %>
         #     # => <label for="book-extended-title">Title</label>
         #
-        #     f.label("book.extended_title", for: "ext-title")
-        #     # => <label for="ext-title">Extended title</label>
+        #     <%= f.label("Title", for: "ext-title") %>
+        #     # => <label for="ext-title">Title</label>
         #
         # @overload label(field_name, **attributes, &block)
         #   Returns a label tag for the given field name, with the return value of the given block
@@ -310,7 +310,7 @@ module Hanami
         #
         #   @example
         #     <%= f.fieldset do %>
-        #       <%= f.legend("Author") %>
+        #       <%= tag.legend("Author") %>
         #       <%= f.label("author.name") %>
         #       <%= f.text_field("author.name") %>
         #     <% end %>
@@ -377,7 +377,7 @@ module Hanami
         # @example Forcing the "checked" attribute
         #   # Given the request params:
         #   # {delivery: {free_shipping: "0"}}
-        #   f.check_box("deliver.free_shipping", checked: "checked")
+        #   f.check_box("delivery.free_shipping", checked: "checked")
         #
         #   =>
         #   <input type="hidden" name="delivery[free_shipping]" value="0">
@@ -727,8 +727,8 @@ module Hanami
         #   => <input type="range" name="book[discount_percentage]" id="book-discount-percentage" value="">
         #
         # @example Advanced attributes
-        #   f.range_field("book.discount_percentage", min: 1, max: 1'0, step: 1)
-        #   => <input type="number" name="book[discount_percentage]" id="book-discount-percentage" value="" min="1" max="100" step="1">
+        #   f.range_field("book.discount_percentage", min: 1, max: 100, step: 1)
+        #   => <input type="range" name="book[discount_percentage]" id="book-discount-percentage" value="" min="1" max="100" step="1">
         #
         # @api public
         # @since 2.1.0
@@ -746,7 +746,9 @@ module Hanami
         #
         # @example Basic usage
         #   f.text_area("user.hobby")
-        #   => <textarea name="user[hobby]" id="user-hobby"></textarea>
+        #   =>
+        #   <textarea name="user[hobby]" id="user-hobby">
+        #   </textarea>
         #
         #   f.text_area "user.hobby", "Football"
         #   =>
@@ -997,8 +999,8 @@ module Hanami
         #   f.select("book.stores", values, multiple: true)
         #
         #   =>
-        #   <select name="book[store][]" id="book-store" multiple="multiple">
-        #    <option value="it">Italy</option>
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple">
+        #     <option value="it">Italy</option>
         #     <option value="au">Australia</option>
         #   </select>
         #
@@ -1007,7 +1009,7 @@ module Hanami
         #   f.select("book.stores", values, multiple: true, class: "form-control")
         #
         #   =>
-        #   <select name="book[store][]" id="book-store" multiple="multiple" class="form-control">
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple" class="form-control">
         #     <option value="it">Italy</option>
         #     <option value="au">Australia</option>
         #   </select>
@@ -1033,7 +1035,7 @@ module Hanami
         #             ["Italy", "it"],
         #             ...
         #             ["Zimbabwe", "zw"]]
-        #   f.select("book.stores", values)
+        #   f.select("book.store", values)
         #
         #   =>
         #   <select name="book[store]" id="book-store">
@@ -1089,7 +1091,7 @@ module Hanami
         #
         # @example Basic Usage
         #   values = ["Italy", "Australia"]
-        #   f.datalist("book.stores", values, "books")
+        #   f.datalist("book.store", values, "books")
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1100,7 +1102,7 @@ module Hanami
         #
         # @example Options As Hash
         #   values = Hash["Italy" => "it", "Australia" => "au"]
-        #   f.datalist("book.stores", values, "books")
+        #   f.datalist("book.store", values, "books")
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1111,18 +1113,18 @@ module Hanami
         #
         # @example Specifying custom attributes for the datalist input
         #   values = ["Italy", "Australia"]
-        #   f.datalist "book.stores", values, "books", datalist: {class: "form-control"}
+        #   f.datalist "book.store", values, "books", datalist: {class: "form-control"}
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
-        #   <datalist id="books" class="form-control">
+        #   <datalist class="form-control" id="books">
         #     <option value="Italy"></option>
         #     <option value="Australia"></option>
         #   </datalist>
         #
         # @example Specifying custom attributes for the options list
         #   values = ["Italy", "Australia"]
-        #   f.datalist("book.stores", values, "books", options: {class: "form-control"})
+        #   f.datalist("book.store", values, "books", options: {class: "form-control"})
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1178,7 +1180,7 @@ module Hanami
         #
         # @example Returning content from a block
         #   <%= f.button class: "btn btn-secondary" do %>
-        #     <span class="oi oi-check">
+        #     <span class="oi oi-check"></span>
         #   <% end %>
         #
         #   =>
@@ -1254,7 +1256,7 @@ module Hanami
         #
         # @example Returning content from a block
         #   <%= f.submit(class: "btn btn-primary") do %>
-        #     <span class="oi oi-check">
+        #     <span class="oi oi-check"></span>
         #   <% end %>
         #
         #   =>

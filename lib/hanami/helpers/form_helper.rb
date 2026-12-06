@@ -85,7 +85,7 @@ module Hanami
       #   <% end %>
       #
       #   =>
-      #   <form action="/books" method="POST" accept-charset="utf-8" class="form-horizontal">
+      #   <form action="/books" class="form-horizontal" accept-charset="utf-8" method="POST">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <div>
       #       <label for="book-title">Title</label>
@@ -99,15 +99,15 @@ module Hanami
       #
       #   <%= form_for("/books", class: "form-horizontal") do |f| %>
       #     <div>
-      #       <%= f.label "books.title" %>
-      #       <%= f.text_field "books.title", class: "form-control" %>
+      #       <%= f.label "book.title" %>
+      #       <%= f.text_field "book.title", class: "form-control" %>
       #     </div>
       #
       #     <%= f.submit "Create" %>
       #   <% end %>
       #
       #   =>
-      #   <form action="/books" method="POST" accept-charset="utf-8" class="form-horizontal">
+      #   <form action="/books" class="form-horizontal" accept-charset="utf-8" method="POST">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <div>
       #       <label for="book-title">Title</label>
@@ -118,13 +118,13 @@ module Hanami
       #   </form>
       #
       # @example Method override
-      #   <%= form_for("/books/123", method: :put) do |f|
+      #   <%= form_for("/books/123", method: :put) do |f| %>
       #     <%= f.text_field "book.title" %>
       #     <%= f.submit "Update" %>
       #   <% end %>
       #
       #   =>
-      #   <form action="/books/123" accept-charset="utf-8" method="POST">
+      #   <form action="/books/123" method="POST" accept-charset="utf-8">
       #     <input type="hidden" name="_method" value="PUT">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <input type="text" name="book[title]" id="book-title" value="Test Driven Development">
@@ -136,7 +136,7 @@ module Hanami
       #   <%= form_for("/songs", values: {song: {title: "Envision"}}) do |f| %>
       #     <%= f.text_field "song.title" %>
       #     <%= f.submit "Create" %>
-      #   <%= end %>
+      #   <% end %>
       #
       #   =>
       #   <form action="/songs" accept-charset="utf-8" method="POST">
