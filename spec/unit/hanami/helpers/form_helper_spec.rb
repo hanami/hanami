@@ -2661,6 +2661,53 @@ RSpec.describe Hanami::Helpers::FormHelper do
 
         expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="us" selected="selected">United States</option></select>)
       end
+
+      context "with filled params" do
+        let(:option_values) { {"Italy" => "it", "Australia" => "au", "United States" => "us"} }
+        let(:params) { {book: {store: %w[it us]}} }
+
+        it "renders with the values selected" do
+          html = form_for("/books") do |f|
+            f.select "book.store", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+
+        it "also selects the values given as 'selected'" do
+          html = form_for("/books") do |f|
+            f.select "book.store", option_values, multiple: true, options: {selected: %w[au]}
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au" selected="selected">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+      end
+
+      context "with values" do
+        let(:option_values) { {"Italy" => "it", "Australia" => "au", "United States" => "us"} }
+        let(:values) { {book: Struct.new(:store).new(%w[it us])} }
+
+        it "renders with the values selected" do
+          html = form_for("/books", values: values) do |f|
+            f.select "book.store", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+      end
+
+      context "with integer option values and string params" do
+        let(:option_values) { {"Fiction" => 1, "Poetry" => 2, "History" => 3} }
+        let(:params) { {book: {category_ids: %w[1 3]}} }
+
+        it "renders with the values selected" do
+          html = form_for("/books") do |f|
+            f.select "book.category_ids", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[category_ids][]" id="book-category-ids" multiple="multiple"><option value="1" selected="selected">Fiction</option><option value="2">Poetry</option><option value="3" selected="selected">History</option></select>)
+        end
+      end
     end
 
     context "with values an structured Array of values" do

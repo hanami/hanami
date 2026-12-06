@@ -915,7 +915,8 @@ module Hanami
         # and value (the value for the option) strings.
         #
         # When editing a resource, automatically assigns the `selected` HTML attribute for any
-        # option tags matching the resource's values.
+        # option tags matching the resource's values. For a multiple select, this includes every
+        # option whose value is in the resource's array of values.
         #
         # @param name [String] the input name
         # @param values [Hash] a Hash to generate `<option>` tags.
@@ -1005,6 +1006,19 @@ module Hanami
         #   <select name="book[store][]" id="book-store" multiple="multiple" class="form-control">
         #     <option value="it">Italy</option>
         #     <option value="au">Australia</option>
+        #   </select>
+        #
+        # @example Multiple select with selected options
+        #   # Given the following request params:
+        #   # {book: {stores: ["it", "us"]}}
+        #   values = {"Italy" => "it", "Australia" => "au", "United States" => "us"}
+        #   f.select("book.stores", values, multiple: true)
+        #
+        #   =>
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple">
+        #     <option value="it" selected="selected">Italy</option>
+        #     <option value="au">Australia</option>
+        #     <option value="us" selected="selected">United States</option>
         #   </select>
         #
         # @example Values as an array, supporting repeated entries
@@ -1396,7 +1410,7 @@ module Hanami
         # @since 1.2.0
         def _select_option_selected?(value, selected, input_value, multiple)
           if input_value && selected.nil?
-            value.to_s == input_value.to_s
+            _is_in_input_values?(multiple, input_value, value) || _is_current_value?(input_value, value)
           else
             (value == selected) ||
               _is_current_value?(input_value, value) ||
@@ -1418,7 +1432,7 @@ module Hanami
         def _is_in_selected_values?(multiple, selected, value)
           return unless multiple && selected.is_a?(Array)
 
-          selected.include?(value)
+          selected.map(&:to_s).include?(value.to_s)
         end
 
         # @api private
@@ -1426,7 +1440,7 @@ module Hanami
         def _is_in_input_values?(multiple, input_value, value)
           return unless multiple && input_value.is_a?(Array)
 
-          input_value.include?(value)
+          input_value.map(&:to_s).include?(value.to_s)
         end
 
         # @api private
