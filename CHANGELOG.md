@@ -31,6 +31,8 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Deprecated
 
+- Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley)
+
 ### Removed
 
 ### Fixed

@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "hanami/utils/deprecation"
 require "hanami/view"
 require_relative "values"
 
@@ -453,6 +454,11 @@ module Hanami
 
         # Returns a datetime input tag.
         #
+        # HTML no longer has a `datetime` input type, so browsers show this input as a plain text
+        # field.
+        #
+        # @deprecated Use {#datetime_local_field} instead. This method will be removed in a future version.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -466,9 +472,16 @@ module Hanami
         #   f.datetime_field("delivery.delivered_at", class: "form-control")
         #   => <input type="datetime" name="delivery[delivered_at]" id="delivery-delivered-at" value="" class="form-control">
         #
+        # @see #datetime_local_field
+        #
         # @api public
         # @since 2.1.0
         def datetime_field(name, **attributes)
+          Hanami::Utils::Deprecation.new(
+            "datetime_field is deprecated and will be removed in a future version. " \
+            "Use datetime_local_field instead"
+          )
+
           input(**_attributes(:datetime, name, attributes))
         end
 

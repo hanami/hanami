@@ -355,6 +355,9 @@ RSpec.describe Hanami::Helpers::FormHelper do
     let(:params) { {book: {categories: [{name: "foo", new: true, genre: nil}]}} }
 
     it "renders" do
+      # Silence the datetime_field deprecation warning
+      allow(Hanami::Utils::Deprecation).to receive(:new)
+
       html = render(<<~ERB)
         <%= form_for("/books") do |f| %>
           <% f.fields_for_collection "book.categories" do |fa| %>
@@ -949,6 +952,19 @@ RSpec.describe Hanami::Helpers::FormHelper do
   end
 
   describe "#datetime_field" do
+    # Silence the deprecation warning for the examples that check the output
+    before do |example|
+      allow(Hanami::Utils::Deprecation).to receive(:new) unless example.metadata[:deprecation_warning]
+    end
+
+    it "prints a deprecation warning", :deprecation_warning do
+      expect {
+        form_for("/books") do |f|
+          f.datetime_field "book.published_at"
+        end
+      }.to output(/datetime_field is deprecated and will be removed in a future version. Use datetime_local_field instead - called from: #{Regexp.escape(__FILE__)}/).to_stderr
+    end
+
     it "renders" do
       html = form_for("/books") do |f|
         f.datetime_field "book.published_at"
