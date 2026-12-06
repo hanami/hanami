@@ -409,7 +409,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           <input type="number" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="range" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="search" name="book[categories][][name]" id="book-categories-0-name" value="foo">
-          <input type="radio" name="book[categories][][name]" value="Fiction">
+          <input type="radio" name="book[categories][][name]" id="book-categories-0-name-fiction" value="Fiction">
           <input type="password" name="book[categories][][name]" id="book-categories-0-name" value="">
           <input type="text" name="book[categories][][name]" id="book-categories-0-name" value="foo" list="books"><datalist id="books"><option value="Italy"></option><option value="United States"></option></datalist>
         </form>
@@ -2475,7 +2475,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction")
       end
 
-      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">)
     end
 
     it "allows to override 'name' attribute" do
@@ -2484,7 +2484,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction", name: "category_name")
       end
 
-      expect(html).to include %(<input type="radio" name="category_name" value="Fiction"><input type="radio" name="category_name" value="Non-Fiction">)
+      expect(html).to include %(<input type="radio" name="category_name" id="book-category-fiction" value="Fiction"><input type="radio" name="category_name" id="book-category-non-fiction" value="Non-Fiction">)
     end
 
     it "allows to specify HTML attributes" do
@@ -2493,7 +2493,68 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction", class: "radio-button")
       end
 
-      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction" class="form-control"><input type="radio" name="book[category]" value="Non-Fiction" class="radio-button">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction" class="form-control"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" class="radio-button">)
+    end
+
+    it "includes the value in the default 'id' attribute, replacing non-alphanumeric characters" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Sci-Fi & Fantasy") +
+          f.radio_button("book.category", "  Crime (True)  ") +
+          f.radio_button("book.category", "Café")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-sci-fi-fantasy" value="Sci-Fi &amp; Fantasy">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-crime-true" value="  Crime (True)  ">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-café" value="Café">)
+    end
+
+    it "includes a numeric value in the default 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.rating", 5)
+      end
+
+      expect(html).to include %(<input type="radio" name="book[rating]" id="book-rating-5" value="5">)
+    end
+
+    it "uses the field's 'id' attribute alone for a value with no alphanumeric characters" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "?")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category" value="?">)
+    end
+
+    it "allows to override 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Fiction", id: "fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="fiction" value="Fiction">)
+    end
+
+    it "allows to remove 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Fiction", id: nil)
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction">)
+    end
+
+    it "includes the base name in the default 'id' attribute" do
+      html = form_for("book", "/books") do |f|
+        f.radio_button("category", "Fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">)
+    end
+
+    it "allows a label to point at the radio button" do
+      html = form_for("book", "/books") do |f|
+        f.radio_button("category", "Non-Fiction") +
+          f.label("Non-fiction", for: "category.non-fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction"><label for="book-category-non-fiction">Non-fiction</label>)
     end
 
     context "with values" do
@@ -2506,7 +2567,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
             f.radio_button("book.category", "Non-Fiction")
         end
 
-        expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction" checked="checked">)
+        expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">)
       end
     end
 
@@ -2521,7 +2582,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
               f.radio_button("book.category", "Non-Fiction")
           end
 
-          expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction" checked="checked">)
+          expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">)
         end
       end
 
@@ -2535,7 +2596,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
               f.radio_button("book.price", 20.0)
           end
 
-          expect(html).to include %(<input type="radio" name="book[price]" value="10.0"><input type="radio" name="book[price]" value="20.0" checked="checked">)
+          expect(html).to include %(<input type="radio" name="book[price]" id="book-price-10-0" value="10.0"><input type="radio" name="book[price]" id="book-price-20-0" value="20.0" checked="checked">)
         end
       end
     end

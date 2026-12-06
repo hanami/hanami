@@ -29,6 +29,8 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Changed
 
+- Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley)
+
 ### Deprecated
 
 - Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley)

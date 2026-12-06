@@ -817,6 +817,11 @@ module Hanami
         # When editing a resource, the form automatically assigns the `checked` HTML attribute for
         # the tag.
         #
+        # Several radio buttons share one name, so each tag's default `id` includes its value: the
+        # field's id, then a dash, then the value in lower case with each run of other characters
+        # replaced by a dash. For example, `"Non-Fiction"` for `"book.category"` gives an id of
+        # `"book-category-non-fiction"`. Pass `id:` to use a different id.
+        #
         # @param name [String] the input name
         # @param value [String] the input value
         # @param attributes [Hash] the tag's HTML attributes
@@ -828,16 +833,16 @@ module Hanami
         #   f.radio_button("book.category", "Non-Fiction")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction">
-        #   <input type="radio" name="book[category]" value="Non-Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">
         #
         # @example HTML Attributes
         #   f.radio_button("book.category", "Fiction", class: "form-check")
         #   f.radio_button("book.category", "Non-Fiction", class: "form-check")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction" class="form-check">
-        #   <input type="radio" name="book[category]" value="Non-Fiction" class="form-check">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction" class="form-check">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" class="form-check">
         #
         # @example Automatic checked value
         #   # Given the request params:
@@ -846,13 +851,39 @@ module Hanami
         #   f.radio_button("book.category", "Non-Fiction")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction">
-        #   <input type="radio" name="book[category]" value="Non-Fiction" checked="checked">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">
+        #
+        # @example Labels
+        #   # Point a label at a radio button by adding the value to the field name
+        #   <%= f.radio_button("book.category", "Non-Fiction") %>
+        #   <%= f.label("Non-fiction", for: "book.category.non-fiction") %>
+        #
+        #   # Or put the radio button inside the label, which needs no id
+        #   <label>
+        #     <%= f.radio_button("book.category", "Fiction") %>
+        #     Fiction
+        #   </label>
+        #
+        #   =>
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">
+        #   <label for="book-category-non-fiction">Non-fiction</label>
+        #
+        #   <label>
+        #     <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #     Fiction
+        #   </label>
         #
         # @api public
         # @since 2.1.0
         def radio_button(name, value, **attributes)
-          attributes = {type: :radio, name: _input_name(name), value: value, **attributes}
+          attributes = {
+            type: :radio,
+            name: _input_name(name),
+            id: _radio_button_id(name, value),
+            value:,
+            **attributes
+          }
           attributes[:checked] = true if _value(name).to_s == value.to_s
 
           input(**attributes)
@@ -1295,6 +1326,15 @@ module Hanami
         # @since 2.1.0
         def _input_id(name)
           [base_name, name].compact.join(INPUT_NAME_SEPARATOR).to_s.tr("._", "-")
+        end
+
+        # @api private
+        #
+        # @see #radio_button
+        def _radio_button_id(name, value)
+          value_slug = value.to_s.downcase.gsub(/[^[:alnum:]]+/, "-").delete_prefix("-").delete_suffix("-")
+
+          [_input_id(name), value_slug].reject(&:empty?).join("-")
         end
 
         # @api private
