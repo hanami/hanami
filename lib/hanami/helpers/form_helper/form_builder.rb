@@ -912,14 +912,18 @@ module Hanami
         # Returns a select input tag containing option tags for the given values.
         #
         # The values should be an enumerable of pairs of content (the displayed text for the option)
-        # and value (the value for the option) strings.
+        # and value (the value for the option) strings. For example, `{"Italy" => "it"}` gives
+        # `<option value="it">Italy</option>`.
+        #
+        # Note that {#datalist} reads pairs in the opposite order.
         #
         # When editing a resource, automatically assigns the `selected` HTML attribute for any
         # option tags matching the resource's values. For a multiple select, this includes every
         # option whose value is in the resource's array of values.
         #
         # @param name [String] the input name
-        # @param values [Hash] a Hash to generate `<option>` tags.
+        # @param values [Hash, Array] a Hash or Array of content and value pairs to generate
+        #   `<option>` tags
         # @param attributes [Hash] the tag's HTML attributes
         #
         # @return [String] the tag
@@ -1070,8 +1074,14 @@ module Hanami
 
         # Returns a datalist input tag.
         #
+        # The values can be an array of values, or pairs of value and content (text shown with the
+        # option). For example, `{"Italy" => "it"}` gives `<option value="Italy">it</option>`.
+        #
+        # Note that this is the opposite order to {#select}, which reads pairs as content and value.
+        #
         # @param name [String] the input name
-        # @param values [Array,Hash] a collection that is transformed into `<option>` tags
+        # @param values [Array, Hash] an Array of values, or a Hash or Array of value and content
+        #   pairs, to generate `<option>` tags
         # @param list [String] the name of list for the text input; also the id of datalist
         # @param attributes [Hash] the tag's HTML attributes
         #
