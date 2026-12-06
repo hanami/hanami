@@ -403,7 +403,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           <input type="month" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="week" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="email" name="book[categories][][name]" id="book-categories-0-name" value="foo">
-          <input type="url" name="book[categories][][name]" id="book-categories-0-name" value="">
+          <input type="url" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="tel" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="file" name="book[categories][][name]" id="book-categories-0-name">
           <input type="number" name="book[categories][][name]" id="book-categories-0-name" value="foo">
@@ -1570,6 +1570,34 @@ RSpec.describe Hanami::Helpers::FormHelper do
       end
     end
 
+    context "with a value that is not a valid URL" do
+      let(:values) { {book: Struct.new(:website).new(val)} }
+
+      context "without a scheme" do
+        let(:val) { "example.com" }
+
+        it "renders with value" do
+          html = form_for("/books", values: values) do |f|
+            f.url_field "book.website"
+          end
+
+          expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="example.com">)
+        end
+      end
+
+      context "as a path" do
+        let(:params) { {book: {website: "/about"}} }
+
+        it "renders with value" do
+          html = form_for("/books") do |f|
+            f.url_field "book.website"
+          end
+
+          expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="/about">)
+        end
+      end
+    end
+
     context "with escape url" do
       let(:values) { {book: Struct.new(:website).new(val)} }
       let(:val)    { %("onclick=javascript:alert('xss')) }
@@ -1579,7 +1607,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.url_field "book.website"
         end
 
-        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="">)
+        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="&quot;onclick=javascript:alert(&#39;xss&#39;)">)
       end
 
       it "renders with explicit value" do
@@ -1587,7 +1615,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.url_field "book.website", value: val
         end
 
-        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="">)
+        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="&quot;onclick=javascript:alert(&#39;xss&#39;)">)
       end
     end
   end

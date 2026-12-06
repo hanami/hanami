@@ -43,6 +43,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley)
 - Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley)
 - Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley)
+- Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley)
 
 ### Security
 

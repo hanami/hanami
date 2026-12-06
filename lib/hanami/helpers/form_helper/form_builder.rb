@@ -592,6 +592,9 @@ module Hanami
 
         # Returns a URL input tag.
         #
+        # The value is escaped, but otherwise kept as it is, even if it is not a valid URL. This
+        # means a user can see and correct the value they entered.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -608,8 +611,6 @@ module Hanami
         # @api public
         # @since 2.1.0
         def url_field(name, **attributes)
-          attributes[:value] = sanitize_url(attributes.fetch(:value) { _value(name) })
-
           input(**_attributes(:url, name, attributes))
         end
 
