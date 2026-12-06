@@ -30,6 +30,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 ### Changed
 
 - Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley)
+- Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley)
 
 ### Deprecated
 

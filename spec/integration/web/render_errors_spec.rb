@@ -27,6 +27,7 @@ RSpec.describe "Web / Rendering errors", :app_integration do
           class Routes < Hanami::Routes
             get "index", to: "index"
             get "error", to: "error"
+            get "invalid_csrf_token", to: "invalid_csrf_token"
           end
         end
       RUBY
@@ -55,6 +56,18 @@ RSpec.describe "Web / Rendering errors", :app_integration do
         end
       RUBY
 
+      write "app/actions/invalid_csrf_token.rb", <<~RUBY
+        module TestApp
+          module Actions
+            class InvalidCSRFToken < Hanami::Action
+              def handle(*)
+                raise Hanami::Action::InvalidCSRFTokenError
+              end
+            end
+          end
+        end
+      RUBY
+
       before_prepare if respond_to?(:before_prepare)
       require "hanami/prepare"
     end
@@ -65,6 +78,10 @@ RSpec.describe "Web / Rendering errors", :app_integration do
       def before_prepare
         write "public/404.html", <<~HTML
           <h1>Not found</h1>
+        HTML
+
+        write "public/422.html", <<~HTML
+          <h1>Unprocessable</h1>
         HTML
 
         write "public/500.html", <<~HTML
@@ -98,6 +115,14 @@ RSpec.describe "Web / Rendering errors", :app_integration do
         expect(last_response.get_header("Content-Type")).to eq "text/html; charset=utf-8"
         expect(last_response.get_header("Content-Length")).to eq "15"
       end
+
+      it "responds with the HTML for a 422 from an invalid CSRF token error" do
+        get "/invalid_csrf_token"
+
+        expect(last_response.status).to eq 422
+        expect(last_response.body.strip).to eq "<h1>Unprocessable</h1>"
+        expect(last_response.get_header("Content-Type")).to eq "text/html; charset=utf-8"
+      end
     end
 
     context "error pages missing" do
@@ -126,6 +151,15 @@ RSpec.describe "Web / Rendering errors", :app_integration do
         expect(last_response.body.strip).to eq "Internal Server Error"
         expect(last_response.get_header("Content-Type")).to eq "text/html; charset=utf-8"
         expect(last_response.get_header("Content-Length")).to eq "21"
+      end
+
+      it "responds with default text for a 422 from an invalid CSRF token error" do
+        get "/invalid_csrf_token"
+
+        expect(last_response.status).to eq 422
+        # Rack 3.1 renamed this status from "Unprocessable Entity" to "Unprocessable Content"
+        expect(last_response.body.strip).to match(/\AUnprocessable (Content|Entity)\z/)
+        expect(last_response.get_header("Content-Type")).to eq "text/html; charset=utf-8"
       end
     end
   end

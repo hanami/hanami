@@ -214,8 +214,9 @@ module Hanami
     setting :code_reloading, default: false
 
     # @!attribute [rw] render_error_responses
-    #   Sets a mapping of exception class names (as strings) to symbolic response status codes used
-    #   for rendering error responses.
+    #   Sets a mapping of exception class names (as strings) to response status codes used for
+    #   rendering error responses. Status codes may be symbols (such as `:not_found`) or integers
+    #   (such as `404`).
     #
     #   The response status codes will be passed to `Rack::Utils.status_code`.
     #
@@ -224,11 +225,15 @@ module Hanami
     #
     #   @example
     #     config.render_error_responses
-    #     # => {"Hanami::Router::NotFoundError" => :not_found}
+    #     # => {
+    #     #   "Hanami::Router::NotAllowedError" => :not_found,
+    #     #   "Hanami::Router::NotFoundError" => :not_found,
+    #     #   "Hanami::Action::InvalidCSRFTokenError" => 422
+    #     # }
     #
     #     config.render_error_responses["MyNotFoundError"] = :not_found
     #
-    #   @return [Hash{String => Symbol}]
+    #   @return [Hash{String => Symbol, Integer}]
     #
     #   @see #render_errors
     #
@@ -236,7 +241,9 @@ module Hanami
     #   @since 2.1.0
     setting :render_error_responses, default: Hash.new(:internal_server_error).merge!(
       "Hanami::Router::NotAllowedError" => :not_found,
-      "Hanami::Router::NotFoundError" => :not_found
+      "Hanami::Router::NotFoundError" => :not_found,
+      # Use an integer, since Rack 2 and 3 have different symbols for this status
+      "Hanami::Action::InvalidCSRFTokenError" => 422
     )
 
     # @!attribute [rw] console
