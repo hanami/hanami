@@ -50,7 +50,8 @@ module Hanami
       #   @param base_name [String] the base
       #   @param url [String] the URL for submitting the form
       #   @param values [Hash] values to be used for populating form field values; optional,
-      #     defaults to the template's locals or to a part's `{name => self}`
+      #     defaults to the template's locals or, when called via `helpers` in a part, to
+      #     `{part_name => part}`
       #   @param params [Hash] request param values to be used for populating form field values;
       #     these are used in preference over the `values`; optional, defaults to the current
       #     request's params
@@ -60,7 +61,8 @@ module Hanami
       # @overload form_for(url, values: _form_for_values, params: _form_for_params, **attributes)
       #   @param url [String] the URL for submitting the form
       #   @param values [Hash] values to be used for populating form field values; optional,
-      #     defaults to the template's locals or to a part's `{name => self}`
+      #     defaults to the template's locals or, when called via `helpers` in a part, to
+      #     `{part_name => part}`
       #   @param params [Hash] request param values to be used for populating form field values;
       #     these are used in preference over the `values`; optional, defaults to the current
       #     request's params

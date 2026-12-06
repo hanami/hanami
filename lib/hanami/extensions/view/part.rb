@@ -44,7 +44,7 @@ module Hanami
         # @api public
         # @since 2.1.0
         def helpers
-          @helpers ||= self.class.const_get(:PartHelpers).new(context: _context)
+          @helpers ||= self.class.const_get(:PartHelpers).new(context: _context, part: self)
         end
       end
 
@@ -81,8 +81,24 @@ module Hanami
 
         # @api private
         # @since 2.1.0
-        def initialize(context:)
+        def initialize(context:, part: nil)
           @_context = context
+          @_part = part
+        end
+
+        # Returns the default values for {Hanami::Helpers::FormHelper#form_for}: the part itself,
+        # under the part's name.
+        #
+        # This allows `helpers.form_for("book", ...)` inside a book part to fill its fields from the
+        # part.
+        #
+        # @return [Hash]
+        #
+        # @api private
+        def _form_for_values
+          return {} unless @_part
+
+          {@_part._name.to_sym => @_part}
         end
       end
     end

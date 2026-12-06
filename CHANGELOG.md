@@ -40,6 +40,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 ### Fixed
 
 - Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley)
+- Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley)
 
 ### Security
 
