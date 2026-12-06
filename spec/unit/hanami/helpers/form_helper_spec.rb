@@ -579,10 +579,34 @@ RSpec.describe Hanami::Helpers::FormHelper do
 
     it "prevents XSS attacks" do
       html = form_for("/books") do |f|
-        f.image_button "<script>alert('xss');</script>"
+        f.image_button %("><script>alert('xss');</script>)
       end
 
-      expect(html).to include %(<input type="image" src="">)
+      expect(html).to include %(<input type="image" src="&quot;&gt;&lt;script&gt;alert(&#39;xss&#39;);&lt;/script&gt;">)
+    end
+
+    it "renders an image button with an absolute path" do
+      html = form_for("/books") do |f|
+        f.image_button "/assets/image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="/assets/image_button.png">)
+    end
+
+    it "renders an image button with a relative path" do
+      html = form_for("/books") do |f|
+        f.image_button "image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="image_button.png">)
+    end
+
+    it "renders an image button with a protocol-relative URL" do
+      html = form_for("/books") do |f|
+        f.image_button "//cdn.example.com/image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="//cdn.example.com/image_button.png">)
     end
   end
 

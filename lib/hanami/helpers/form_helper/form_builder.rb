@@ -1184,9 +1184,10 @@ module Hanami
 
         # Returns an image input tag, to be used as a visual button for the form.
         #
-        # For security reasons, you should use the absolute URL of the given image.
+        # The source can be a relative URL (such as a path) or an absolute URL. It is escaped, but
+        # otherwise used as it is.
         #
-        # @param source [String] The absolute URL of the image
+        # @param source [String] the URL of the image
         # @param attributes [Hash] the tag's HTML attributes
         #
         # @return [String] the tag
@@ -1194,6 +1195,14 @@ module Hanami
         # @example Basic usage
         #   f.image_button("https://hanamirb.org/assets/button.png")
         #   => <input type="image" src="https://hanamirb.org/assets/button.png">
+        #
+        # @example Relative URL
+        #   f.image_button("/images/button.png")
+        #   => <input type="image" src="/images/button.png">
+        #
+        # @example Asset URL
+        #   f.image_button(asset_url("button.png"))
+        #   => <input type="image" src="/assets/button-5ab8ed16.png">
         #
         # @example HTML Attributes
         #   f.image_button("https://hanamirb.org/assets/button.png", name: "image", width: "50")
@@ -1203,7 +1212,7 @@ module Hanami
         # @since 2.1.0
         def image_button(source, **attributes)
           attributes[:type] = :image
-          attributes[:src] = sanitize_url(source)
+          attributes[:src] = source
 
           input(**attributes)
         end
