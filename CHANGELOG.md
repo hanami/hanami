@@ -29,25 +29,25 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Changed
 
-- Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley)
-- Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley)
+- Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley in #1673)
+- Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley in #1673)
 
 ### Deprecated
 
-- Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley)
+- Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley in #1673)
 
 ### Removed
 
 ### Fixed
 
-- Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley)
-- Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley)
-- Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley)
-- Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley)
+- Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley in #1673)
+- Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley in #1673)
+- Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley in #1673)
+- Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley in #1673)
 
 ### Security
 
-- Raise an `ArgumentError` from `form_for` when its URL uses a `javascript:` or `data:` scheme, since this would run script when the form is submitted. Schemes are found the way browsers find them, ignoring case, tabs, newlines and leading control characters. To allow such a URL, mark it as HTML safe. (@timriley)
+- Raise an `ArgumentError` from `form_for` when its URL uses a `javascript:` or `data:` scheme, since this would run script when the form is submitted. Schemes are found the way browsers find them, ignoring case, tabs, newlines and leading control characters. To allow such a URL, mark it as HTML safe. (@timriley in #1673)
 
 [unreleased]: https://github.com/hanami/hanami/compare/v3.1.0.rc1.1...HEAD
 
