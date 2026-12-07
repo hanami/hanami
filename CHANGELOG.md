@@ -28,6 +28,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 ### Added
 
 - Add a `multiple: true` option to `f.check_box`, for check boxes that let users choose several values for one field. For example, `f.check_box("book.languages", value: "en", multiple: true)` gives `name="book[languages][]"` and `id="book-languages-en"`, so you can point a label at it with `f.label("English", for: "book.languages.en")`. The check box is checked when the field's value is an array that contains its value (compared as strings, so integer values match string params). It has no hidden "unchecked" field. `multiple: true` requires `value:`, and does not take `checked_value:` or `unchecked_value:`. The existing form, with an explicit `name: "book[languages][]"`, still works. (@timriley in #1675)
+- Add `config.reloader.watch_dirs` to set the directories that hanami-reloader watches for changes. Use this to reload the app when files change in a directory outside the default `app/`, `config/`, `lib/` and `slices/`, such as one loaded by a provider with its own Zeitwerk loader: `config.reloader.watch_dirs += ["auth_app"]`. (@afomera)
 
 ### Changed
 

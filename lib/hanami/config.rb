@@ -323,6 +323,21 @@ module Hanami
     # @since 2.2.0
     attr_reader :i18n
 
+    # Returns the app's reloader config, used by hanami-reloader.
+    #
+    # Unlike the configs for other gems, this is available whether or not hanami-reloader is
+    # bundled. That gem is usually bundled in development only, and this lets `config/app.rb` set
+    # its config without having to check for it.
+    #
+    # @example
+    #   config.reloader.watch_dirs += ["auth_app"]
+    #
+    # @return [Hanami::Config::Reloader]
+    #
+    # @api public
+    # @since 3.1.0
+    attr_reader :reloader
+
     # Returns the app's middleware stack, or nil if hanami-router is not bundled.
     #
     # Use this to configure middleware that should apply to all routes.
@@ -421,6 +436,8 @@ module Hanami
         Slice::Routing::Middleware::Stack.new
       }
 
+      @reloader = Config::Reloader.new
+
       @router = load_dependent_config("hanami-router") {
         require_relative "config/router"
         Router.new(self)
@@ -447,6 +464,7 @@ module Hanami
       @i18n = source.i18n.dup
       @logger = source.logger.dup
       @middleware = source.middleware.dup
+      @reloader = source.reloader.dup
       @router = source.router.dup.tap do |router|
         router.instance_variable_set(:@base_config, self)
       end
@@ -466,6 +484,7 @@ module Hanami
       actions.finalize!(self)
       views.finalize!
       logger.finalize!
+      reloader.finalize!
       router.finalize!
 
       super
