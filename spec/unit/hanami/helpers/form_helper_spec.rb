@@ -48,6 +48,47 @@ RSpec.describe Hanami::Helpers::FormHelper do
       expect(html).to eq %(<form action="/books" accept-charset="utf-8" method="POST"></form>)
     end
 
+    describe "unsafe URLs" do
+      [
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        " javascript:alert(1)",
+        "java\tscript:alert(1)",
+        "\u0000javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>"
+      ].each do |url|
+        it "raises an error for #{url.inspect}" do
+          expect { form_for(url) }.to raise_error(ArgumentError, /must not use a javascript: or data: scheme/)
+        end
+
+        it "raises an error for #{url.inspect} with a base name" do
+          expect { form_for("book", url) }.to raise_error(ArgumentError)
+        end
+      end
+
+      [
+        "/books",
+        "books/1",
+        "?page=2",
+        "https://example.com/books",
+        "/javascript:alert(1)"
+      ].each do |url|
+        it "allows #{url.inspect}" do
+          expect(form_for(url)).to include %(action="#{url}")
+        end
+      end
+
+      it "allows an HTML safe URL" do
+        html = form_for("javascript:doThing()".html_safe)
+
+        expect(html).to include %(action="javascript:doThing()")
+      end
+
+      it "allows a nil URL" do
+        expect(form_for(nil)).to eq %(<form accept-charset="utf-8" method="POST"></form>)
+      end
+    end
+
     it "allows to assign 'id' attribute" do
       html = form_for("/books", id: "book-form")
 

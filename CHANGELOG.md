@@ -47,6 +47,8 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Security
 
+- Raise an `ArgumentError` from `form_for` when its URL uses a `javascript:` or `data:` scheme, since this would run script when the form is submitted. Schemes are found the way browsers find them, ignoring case, tabs, newlines and leading control characters. To allow such a URL, mark it as HTML safe. (@timriley)
+
 [unreleased]: https://github.com/hanami/hanami/compare/v3.1.0.rc1.1...HEAD
 
 ## [3.1.0.rc1.1] - 2026-11-27

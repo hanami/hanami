@@ -69,7 +69,13 @@ module Hanami
       #   @param attributes [Hash] the HTML attributes for the form tag
       #   @yieldparam [FormHelper::FormBuilder] f the form builder
       #
+      # A `javascript:` or `data:` URL can run script when the form is submitted, so these raise an
+      # error. To allow such a URL, mark it as HTML safe.
+      #
       # @return [String] the form HTML
+      #
+      # @raise [ArgumentError] if the URL uses a `javascript:` or `data:` scheme and is not HTML
+      #   safe
       #
       # @see FormHelper
       # @see FormHelper::FormBuilder
@@ -150,6 +156,10 @@ module Hanami
       # @since 2.1.0
       def form_for(base_name, url = nil, values: _form_for_values, params: _form_for_params, **attributes)
         url, base_name = base_name, nil if url.nil?
+
+        if !url.html_safe? && Hanami::View::Helpers::EscapeHelper.unsafe_link_url?(url)
+          raise ArgumentError, "form_for URL must not use a javascript: or data: scheme"
+        end
 
         values = Values.new(values: values, params: params, csrf_token: _form_csrf_token)
 
