@@ -197,22 +197,6 @@ module Hanami
     #   @since 2.1.0
     setting :render_detailed_errors, default: false
 
-    # @!attribute [rw] code_reloading
-    #   Sets whether the app can be reloaded in place via `Hanami::Slice.reload`.
-    #
-    #   App-wide: slices copy their config from the app, but only the app's value is used. Must
-    #   be set before the app is prepared.
-    #
-    #   Defaults to `true` in development mode, `false` in all others.
-    #
-    #   @return [Boolean]
-    #
-    #   @see Hanami::Slice::ClassMethods#reload
-    #
-    #   @api public
-    #   @since 3.1.0
-    setting :code_reloading, default: false
-
     # @!attribute [rw] render_error_responses
     #   Sets a mapping of exception class names (as strings) to response status codes used for
     #   rendering error responses. Status codes may be symbols (such as `:not_found`) or integers
@@ -323,20 +307,20 @@ module Hanami
     # @since 2.2.0
     attr_reader :i18n
 
-    # Returns the app's reloader config, used by hanami-reloader.
+    # Returns the app's code reloading config.
     #
-    # Unlike the configs for other gems, this is available whether or not hanami-reloader is
-    # bundled. That gem is usually bundled in development only, and this lets `config/app.rb` set
-    # its config without having to check for it.
+    # This is available whether or not hanami-reloader is bundled. Reloading the app in place is
+    # part of Hanami itself, and hanami-reloader is usually bundled in development only.
     #
     # @example
-    #   config.reloader.watch_dirs += ["auth_app"]
+    #   config.reloading.enabled = false
+    #   config.reloading.watch_dirs += ["auth_app"]
     #
-    # @return [Hanami::Config::Reloader]
+    # @return [Hanami::Config::Reloading]
     #
     # @api public
     # @since 3.1.0
-    attr_reader :reloader
+    attr_reader :reloading
 
     # Returns the app's middleware stack, or nil if hanami-router is not bundled.
     #
@@ -409,7 +393,6 @@ module Hanami
       self.settings_store = default_settings_store
       self.render_errors = (env == :production)
       self.render_detailed_errors = (env == :development)
-      self.code_reloading = (env == :development)
       load_from_env
 
       @actions = load_dependent_config("hanami-action") {
@@ -436,7 +419,7 @@ module Hanami
         Slice::Routing::Middleware::Stack.new
       }
 
-      @reloader = Config::Reloader.new
+      @reloading = Config::Reloading.new(env:)
 
       @router = load_dependent_config("hanami-router") {
         require_relative "config/router"
@@ -464,7 +447,7 @@ module Hanami
       @i18n = source.i18n.dup
       @logger = source.logger.dup
       @middleware = source.middleware.dup
-      @reloader = source.reloader.dup
+      @reloading = source.reloading.dup
       @router = source.router.dup.tap do |router|
         router.instance_variable_set(:@base_config, self)
       end
@@ -484,7 +467,7 @@ module Hanami
       actions.finalize!(self)
       views.finalize!
       logger.finalize!
-      reloader.finalize!
+      reloading.finalize!
       router.finalize!
 
       super
