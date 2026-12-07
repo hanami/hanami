@@ -409,8 +409,8 @@ module Hanami
         # Zeitwerk can only unload constants it was told to track ahead of `setup`.
         if @unload_steps.any? && !code_reloading?
           raise SliceLoadError,
-            "#{self} cannot be unloaded because `config.code_reloading` is false (it " \
-            "defaults to true only in development). Set `config.code_reloading = true` " \
+            "#{self} cannot be unloaded because `config.reloading.enabled` is false (it " \
+            "defaults to true only in development). Set `config.reloading.enabled = true` " \
             "on the app before preparing it."
         end
 
@@ -1021,9 +1021,9 @@ module Hanami
       # @api private
       def code_reloading?
         # A slice can be prepared without an app in place (in tests, mostly).
-        return config.code_reloading unless Hanami.app?
+        return config.reloading.enabled? unless Hanami.app?
 
-        app.config.code_reloading
+        app.config.reloading.enabled?
       end
 
       def ensure_slice_name

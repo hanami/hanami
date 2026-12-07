@@ -680,7 +680,7 @@ RSpec.describe "Code loading / Reloading", :app_integration do
 
           module TestApp
             class App < Hanami::App
-              config.code_reloading = false
+              config.reloading.enabled = false
             end
           end
         RUBY
@@ -707,11 +707,11 @@ RSpec.describe "Code loading / Reloading", :app_integration do
     end
 
     specify "reloading raises rather than silently doing nothing" do
-      expect { reload }.to raise_error(Hanami::SliceLoadError, /code_reloading/)
+      expect { reload }.to raise_error(Hanami::SliceLoadError, /reloading\.enabled/)
     end
   end
 
-  describe "code_reloading defaults" do
+  describe "reloading.enabled defaults" do
     def config_for(env, name)
       Hanami::Config.new(
         app_name: Hanami::SliceName.new(double(name: name), inflector: Dry::Inflector.new),
@@ -720,13 +720,13 @@ RSpec.describe "Code loading / Reloading", :app_integration do
     end
 
     specify "on in development, off everywhere else" do
-      expect(config_for(:development, "Dev::App").code_reloading).to be true
-      expect(config_for(:production, "Prod::App").code_reloading).to be false
-      expect(config_for(:test, "Test::App").code_reloading).to be false
+      expect(config_for(:development, "Dev::App").reloading.enabled).to be true
+      expect(config_for(:production, "Prod::App").reloading.enabled).to be false
+      expect(config_for(:test, "Test::App").reloading.enabled).to be false
     end
   end
 
-  describe "code_reloading is an app-wide decision" do
+  describe "reloading.enabled is an app-wide decision" do
     before do
       @dir = make_tmp_directory
 
@@ -746,7 +746,7 @@ RSpec.describe "Code loading / Reloading", :app_integration do
         write "config/slices/main.rb", <<~'RUBY'
           module Main
             class Slice < Hanami::Slice
-              config.code_reloading = false
+              config.reloading.enabled = false
             end
           end
         RUBY
@@ -764,7 +764,7 @@ RSpec.describe "Code loading / Reloading", :app_integration do
     end
 
     specify "a slice opting out is ignored, and still reloads with the app" do
-      expect(Main::Slice.config.code_reloading).to be false
+      expect(Main::Slice.config.reloading.enabled).to be false
       expect(Main::Slice.autoloader.reloading_enabled?).to be true
 
       expect(Main::Slice["greeter"].call).to eq "main v1"
