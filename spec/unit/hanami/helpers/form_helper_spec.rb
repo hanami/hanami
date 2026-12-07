@@ -42,6 +42,46 @@ RSpec.describe Hanami::Helpers::FormHelper do
     Hanami::View::ERB::Template.new { erb }.render(obj)
   end
 
+  # Examples for the date and time fields, which format date and time values the way browsers
+  # expect.
+  #
+  # `formats` maps a description to a value and its expected formatted string. The first entry is
+  # also used for the explicit `value:` and request params examples. `input` is a string, like one
+  # from a browser, that should pass through unchanged.
+  shared_examples "a date or time field" do |helper, field, formats:, input:|
+    define_method(:render_field) do |value, **attributes|
+      form_for("/books", values: {book: {field => value}}) do |f|
+        f.public_send(helper, "book.#{field}", **attributes)
+      end
+    end
+
+    formats.each do |description, (value, expected)|
+      it "formats #{description}" do
+        expect(render_field(value)).to include %(value="#{expected}")
+      end
+    end
+
+    it "does not change a string value" do
+      expect(render_field(input)).to include %(value="#{input}")
+    end
+
+    it "formats an explicit 'value' attribute" do
+      value, expected = formats.values.first
+
+      expect(render_field(nil, value:)).to include %(value="#{expected}")
+    end
+
+    context "with filled params" do
+      let(:params) { {book: {field => input}} }
+
+      it "uses the params value" do
+        value, _expected = formats.values.first
+
+        expect(render_field(value)).to include %(value="#{input}")
+      end
+    end
+  end
+
   describe "#form_for" do
     it "renders" do
       html = form_for("/books")
@@ -508,6 +548,14 @@ RSpec.describe Hanami::Helpers::FormHelper do
       expect(html).to include %(<label for="book-free-shipping">Free Shipping!</label>)
     end
 
+    it "adds the base name from form_for to 'for'" do
+      html = form_for("book", "/books") do |f|
+        f.label "Title", for: "ext-title"
+      end
+
+      expect(html).to include %(<label for="book-ext-title">Title</label>)
+    end
+
     it "renders a label with block" do
       html = render(<<~ERB)
         <%= form_for "/books" do |f| %>
@@ -751,6 +799,154 @@ RSpec.describe Hanami::Helpers::FormHelper do
         <input type="checkbox" name="book[languages][]" value="italian">
         <input type="checkbox" name="book[languages][]" value="english">
       HTML
+    end
+
+    context "with multiple: true" do
+      it "renders with an array name and a value-based id, and no hidden field" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="book-languages-en" value="en">)
+        expect(html).not_to include %(type="hidden" name="book[languages)
+        expect(html).not_to include "multiple"
+      end
+
+      it "makes the id from a slug of the value" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "Brazilian Portuguese", multiple: true
+        end
+
+        expect(html).to include %(id="book-languages-brazilian-portuguese")
+      end
+
+      it "renders a label that points at the check box" do
+        html = render(<<~ERB)
+          <%= form_for("book", "/books") do |f| %>
+            <%= f.check_box "languages", value: "en", multiple: true %>
+            <%= f.label "English", for: "languages.en" %>
+          <% end %>
+        ERB
+
+        expect(html).to include_html <<~HTML
+          <input type="checkbox" name="book[languages][]" id="book-languages-en" value="en">
+          <label for="book-languages-en">English</label>
+        HTML
+      end
+
+      it "allows to override 'id' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, id: "lang-en"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="lang-en" value="en">)
+      end
+
+      it "allows to remove 'id' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, id: nil
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" value="en">)
+      end
+
+      it "allows to override 'name' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, name: "langs[]"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="langs[]" id="book-languages-en" value="en">)
+      end
+
+      it "allows to specify HTML attributes" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, class: "form-check-input"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="book-languages-en" value="en" class="form-check-input">)
+      end
+
+      it "raises an error when no value is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true requires a value:/)
+      end
+
+      it "raises an error when checked_value: is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", value: "en", checked_value: "en", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true does not support checked_value:/)
+      end
+
+      it "raises an error when unchecked_value: is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", value: "en", unchecked_value: "", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true does not support unchecked_value:/)
+      end
+
+      context "with filled params" do
+        let(:params) { {book: {languages: %w[en de]}} }
+
+        it "checks the check boxes for values in the params" do
+          html = render(<<~ERB)
+            <%= form_for("/books") do |f| %>
+              <%= f.check_box "book.languages", value: "en", multiple: true %>
+              <%= f.check_box "book.languages", value: "fr", multiple: true %>
+            <% end %>
+          ERB
+
+          expect(html).to include_html <<~HTML
+            <input type="checkbox" name="book[languages][]" id="book-languages-en" value="en" checked="checked">
+            <input type="checkbox" name="book[languages][]" id="book-languages-fr" value="fr">
+          HTML
+        end
+      end
+
+      context "with integer values and string params" do
+        let(:params) { {book: {author_ids: %w[1 3]}} }
+
+        it "checks the check boxes for matching values" do
+          html = render(<<~ERB)
+            <%= form_for("/books") do |f| %>
+              <%= f.check_box "book.author_ids", value: 1, multiple: true %>
+              <%= f.check_box "book.author_ids", value: 2, multiple: true %>
+            <% end %>
+          ERB
+
+          expect(html).to include_html <<~HTML
+            <input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1" checked="checked">
+            <input type="checkbox" name="book[author_ids][]" id="book-author-ids-2" value="2">
+          HTML
+        end
+      end
+
+      context "with values" do
+        let(:values) { {book: Struct.new(:author_ids).new([1, 3])} }
+
+        it "checks the check boxes for values in the array, comparing as strings" do
+          html = form_for("/books", values:) do |f|
+            f.check_box("book.author_ids", value: "1", multiple: true) +
+              f.check_box("book.author_ids", value: "2", multiple: true)
+          end
+
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1" checked="checked">)
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-2" value="2">)
+        end
+
+        it "does not check the check box when the value is not an array" do
+          html = form_for("/books", values: {book: {author_ids: "1"}}) do |f|
+            f.check_box "book.author_ids", value: "1", multiple: true
+          end
+
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1">)
+        end
+      end
     end
 
     context "with filled params" do
@@ -1014,6 +1210,14 @@ RSpec.describe Hanami::Helpers::FormHelper do
         expect(html).to include %(<input type="date" name="book[release_date]" id="book-release-date" value="2015-03-23">)
       end
     end
+
+    it_behaves_like "a date or time field", :date_field, :release_date,
+      input: "2025-12-31",
+      formats: {
+        "a Date value" => [Date.new(2024, 2, 3), "2024-02-03"],
+        "a Time value" => [Time.new(2024, 1, 1, 10, 0, 0, "+10:00"), "2024-01-01"],
+        "a DateTime value as a date only" => [DateTime.new(2024, 1, 1, 10, 0, 0, "+10:00"), "2024-01-01"]
+      }
   end
 
   describe "#datetime_field" do
@@ -1174,6 +1378,15 @@ RSpec.describe Hanami::Helpers::FormHelper do
         expect(html).to include %(<input type="datetime-local" name="book[released_at]" id="book-released-at" value="2015-02-19T14:01:28+01:00">)
       end
     end
+
+    it_behaves_like "a date or time field", :datetime_local_field, :released_at,
+      input: "2025-12-31T09:30",
+      formats: {
+        "a Time value in its own time zone" => [Time.new(2024, 1, 1, 10, 0, 0, "+10:00"), "2024-01-01T10:00"],
+        "a UTC Time value in UTC" => [Time.utc(2024, 1, 1, 23, 45, 30), "2024-01-01T23:45"],
+        "a DateTime value" => [DateTime.new(2024, 1, 1, 10, 0, 0, "-05:00"), "2024-01-01T10:00"],
+        "a Date value" => [Date.new(2024, 1, 1), "2024-01-01T00:00"]
+      }
   end
 
   describe "#time_field" do
@@ -1258,6 +1471,13 @@ RSpec.describe Hanami::Helpers::FormHelper do
         expect(html).to include %(<input type="time" name="book[release_hour]" id="book-release-hour" value="8:15">)
       end
     end
+
+    it_behaves_like "a date or time field", :time_field, :release_hour,
+      input: "09:30",
+      formats: {
+        "a Time value" => [Time.new(2024, 1, 1, 7, 5, 30, "+10:00"), "07:05"],
+        "a DateTime value" => [DateTime.new(2024, 1, 1, 18, 30, 0, "-05:00"), "18:30"]
+      }
   end
 
   describe "#month_field" do
@@ -1342,6 +1562,13 @@ RSpec.describe Hanami::Helpers::FormHelper do
         expect(html).to include %(<input type="month" name="book[release_month]" id="book-release-month" value="2017-04">)
       end
     end
+
+    it_behaves_like "a date or time field", :month_field, :release_month,
+      input: "2025-12",
+      formats: {
+        "a Date value" => [Date.new(2024, 1, 15), "2024-01"],
+        "a Time value" => [Time.new(2024, 2, 3, 4, 5, 0, "+10:00"), "2024-02"]
+      }
   end
 
   describe "#week_field" do
@@ -1426,6 +1653,14 @@ RSpec.describe Hanami::Helpers::FormHelper do
         expect(html).to include %(<input type="week" name="book[release_week]" id="book-release-week" value="2017-W07">)
       end
     end
+
+    it_behaves_like "a date or time field", :week_field, :release_week,
+      input: "2025-W52",
+      formats: {
+        "a Date value" => [Date.new(2024, 1, 1), "2024-W01"],
+        "a Date value using the ISO week-numbering year" => [Date.new(2024, 12, 30), "2025-W01"],
+        "a Time value" => [Time.new(2024, 3, 6, 10, 0, 0, "+10:00"), "2024-W10"]
+      }
   end
 
   describe "#email_field" do

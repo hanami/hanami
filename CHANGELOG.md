@@ -27,9 +27,12 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Added
 
+- Add a `multiple: true` option to `f.check_box`, for check boxes that let users choose several values for one field. For example, `f.check_box("book.languages", value: "en", multiple: true)` gives `name="book[languages][]"` and `id="book-languages-en"`, so you can point a label at it with `f.label("English", for: "book.languages.en")`. The check box is checked when the field's value is an array that contains its value (compared as strings, so integer values match string params). It has no hidden "unchecked" field. `multiple: true` requires `value:`, and does not take `checked_value:` or `unchecked_value:`. The existing form, with an explicit `name: "book[languages][]"`, still works. (@timriley in #1675)
+
 ### Changed
 
 - Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley in #1673)
+- Format `Date`, `Time` and `DateTime` values in `f.date_field`, `f.datetime_local_field`, `f.time_field`, `f.month_field` and `f.week_field` the way browsers expect. For example, a `Time` value in `f.datetime_local_field` is now `2024-01-01T10:00`, not `2024-01-01 10:00:00 +1000` (which browsers reject, and would show as empty). You no longer need to pass a formatted `value:`, so after a failed form submission the field keeps what the user typed. String values (including request params) are not changed. (@timriley in #1675)
 - Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley in #1673)
 
 ### Deprecated
