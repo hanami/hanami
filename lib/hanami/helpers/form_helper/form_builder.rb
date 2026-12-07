@@ -270,6 +270,10 @@ module Hanami
         #   Returns a label tag for the field name given as `for:`, with the given content string as
         #   the tag's content.
         #
+        #   The `for:` value is always treated as a field name, so the form's base name is added to
+        #   it. To point at an id you set yourself (with `id:` on the input), use `tag.label`
+        #   instead, which uses `for:` as it is.
+        #
         #   @param content [String] the tag's content
         #   @param for [String] the field name
         #   @param attributes [Hash] the tag attributes
@@ -278,7 +282,18 @@ module Hanami
         #     <%= f.label("Title", for: "book.extended_title") %>
         #     # => <label for="book-extended-title">Title</label>
         #
-        #     <%= f.label("Title", for: "ext-title") %>
+        #   @example Base name from form_for
+        #     <%= form_for("book", "/books") do |f| %>
+        #       <%= f.label("Title", for: "extended_title") %>
+        #     <% end %>
+        #     # => <label for="book-extended-title">Title</label>
+        #
+        #   @example Pointing at an id you set yourself
+        #     <%= form_for("book", "/books") do |f| %>
+        #       <%= f.text_field("extended_title", id: "ext-title") %>
+        #       <%= tag.label("Title", for: "ext-title") %>
+        #     <% end %>
+        #     # => <input type="text" name="book[extended_title]" id="ext-title" value="">
         #     # => <label for="ext-title">Title</label>
         #
         # @overload label(field_name, **attributes, &block)
@@ -352,10 +367,23 @@ module Hanami
         # Returns a hidden input tag in preceding the check box input tag. This ensures that
         # unchecked values are submitted with the form.
         #
+        # To let users choose several values for one field, give `multiple: true` and a `value:`.
+        # The input name then ends with `[]`, and the default id is made from the field id and the
+        # value, the same way as for {#radio_button} (see there for how to point a label at it). For
+        # example, `value: "italian"` gives `id="book-languages-italian"`, so
+        # `f.label("Italian", for: "book.languages.italian")` points at it. The check box is
+        # checked when the field's value is an array that contains the value. There is no hidden
+        # input tag.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the HTML attributes for the check box tag
         # @option attributes [String] :checked_value (defaults to "1")
         # @option attributes [String] :unchecked_value (defaults to "0")
+        # @option attributes [Boolean] :multiple whether the check box is one of several for an
+        #   array of values (requires `:value`)
+        #
+        # @raise [ArgumentError] if `multiple: true` is given with no `:value`, or with
+        #   `:checked_value` or `:unchecked_value`
         #
         # @return [String] the tags
         #
@@ -399,26 +427,39 @@ module Hanami
         #   <input type="checkbox" name="delivery[free_shipping]" id="delivery-free-shipping" value="1" checked="checked">
         #
         # @example Multiple check boxes for an array of values
-        #   f.check_box("book.languages", name: "book[languages][]", value: "italian", id: nil)
-        #   f.check_box("book.languages", name: "book[languages][]", value: "english", id: nil)
+        #   f.check_box("book.languages", value: "italian", multiple: true)
+        #   f.label("Italian", for: "book.languages.italian")
+        #   f.check_box("book.languages", value: "english", multiple: true)
+        #   f.label("English", for: "book.languages.english")
         #
         #   =>
-        #   <input type="checkbox" name="book[languages][]" value="italian">
-        #   <input type="checkbox" name="book[languages][]" value="english">
+        #   <input type="checkbox" name="book[languages][]" id="book-languages-italian" value="italian">
+        #   <label for="book-languages-italian">Italian</label>
+        #   <input type="checkbox" name="book[languages][]" id="book-languages-english" value="english">
+        #   <label for="book-languages-english">English</label>
         #
         # @example Automatic "checked" attribute for an array of values
         #   # Given the request params:
         #   # {book: {languages: ["italian"]}}
-        #   f.check_box("book.languages", name: "book[languages][]", value: "italian", id: nil)
-        #   f.check_box("book.languages", name: "book[languages][]", value: "english", id: nil)
+        #   f.check_box("book.languages", value: "italian", multiple: true)
+        #   f.check_box("book.languages", value: "english", multiple: true)
         #
         #   =>
-        #   <input type="checkbox" name="book[languages][]" value="italian" checked="checked">
-        #   <input type="checkbox" name="book[languages][]" value="english">
+        #   <input type="checkbox" name="book[languages][]" id="book-languages-italian" value="italian" checked="checked">
+        #   <input type="checkbox" name="book[languages][]" id="book-languages-english" value="english">
+        #
+        # @example Multiple check boxes with an explicit name
+        #   # This form also still works
+        #   f.check_box("book.languages", name: "book[languages][]", value: "italian", id: nil)
+        #
+        #   =>
+        #   <input type="checkbox" name="book[languages][]" value="italian">
         #
         # @api public
         # @since 2.1.0
         def check_box(name, **attributes)
+          return _check_box_for_multiple_values(name, attributes) if attributes.delete(:multiple)
+
           (+"").tap { |output|
             output << _hidden_field_for_check_box(name, attributes).to_s
             output << input(**_attributes_for_check_box(name, attributes))
@@ -889,6 +930,15 @@ module Hanami
         # replaced by a dash. For example, `"Non-Fiction"` for `"book.category"` gives an id of
         # `"book-category-non-fiction"`. Pass `id:` to use a different id.
         #
+        # There are three ways to give a radio button a label:
+        #
+        # - Put the radio button inside the label. This needs no id, and works for any value.
+        # - Point {#label} at it by adding the value's id part to the field name, such as
+        #   `f.label("Non-fiction", for: "book.category.non-fiction")`. Write the value in lower
+        #   case, with each run of other characters replaced by a dash.
+        # - Set your own `id:` on the radio button, and point `tag.label` at it. Use `tag.label`
+        #   here, not {#label}, because {#label} adds the form's base name to `for:`.
+        #
         # @param name [String] the input name
         # @param value [String] the input value
         # @param attributes [Hash] the tag's HTML attributes
@@ -921,25 +971,37 @@ module Hanami
         #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
         #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">
         #
-        # @example Labels
-        #   # Point a label at a radio button by adding the value to the field name
+        # @example Radio button inside the label
+        #   <label>
+        #     <%= f.radio_button("book.category", "Sci-Fi & Fantasy") %>
+        #     Sci-fi and fantasy
+        #   </label>
+        #
+        #   =>
+        #   <label>
+        #     <input type="radio" name="book[category]" id="book-category-sci-fi-fantasy" value="Sci-Fi &amp; Fantasy">
+        #     Sci-fi and fantasy
+        #   </label>
+        #
+        # @example Label pointing at the default id
         #   <%= f.radio_button("book.category", "Non-Fiction") %>
         #   <%= f.label("Non-fiction", for: "book.category.non-fiction") %>
-        #
-        #   # Or put the radio button inside the label, which needs no id
-        #   <label>
-        #     <%= f.radio_button("book.category", "Fiction") %>
-        #     Fiction
-        #   </label>
         #
         #   =>
         #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">
         #   <label for="book-category-non-fiction">Non-fiction</label>
         #
-        #   <label>
-        #     <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
-        #     Fiction
-        #   </label>
+        # @example Label pointing at your own id
+        #   <% genres.each_with_index do |genre, i| %>
+        #     <%= f.radio_button("book.category", genre, id: "genre-#{i}") %>
+        #     <%= tag.label(genre, for: "genre-#{i}") %>
+        #   <% end %>
+        #
+        #   =>
+        #   <input type="radio" name="book[category]" id="genre-0" value="Fiction">
+        #   <label for="genre-0">Fiction</label>
+        #   <input type="radio" name="book[category]" id="genre-1" value="Non-Fiction">
+        #   <label for="genre-1">Non-Fiction</label>
         #
         # @api public
         # @since 2.1.0
@@ -947,7 +1009,7 @@ module Hanami
           attributes = {
             type: :radio,
             name: _input_name(name),
-            id: _radio_button_id(name, value),
+            id: _input_id_with_value(name, value),
             value:,
             **attributes
           }
@@ -1441,10 +1503,14 @@ module Hanami
           [base_name, name].compact.join(INPUT_NAME_SEPARATOR).to_s.tr("._", "-")
         end
 
+        # Returns the input id for the given name, followed by a slug of the given value. This
+        # gives a distinct id to each input in a group that shares one name.
+        #
         # @api private
         #
         # @see #radio_button
-        def _radio_button_id(name, value)
+        # @see #check_box
+        def _input_id_with_value(name, value)
           value_slug = value.to_s.downcase.gsub(/[^[:alnum:]]+/, "-").delete_prefix("-").delete_suffix("-")
 
           [_input_id(name), value_slug].reject(&:empty?).join("-")
@@ -1495,6 +1561,38 @@ module Hanami
           attributes[:checked] = true if _check_box_checked?(attributes[:value], _value(name))
 
           attributes
+        end
+
+        # @api private
+        #
+        # @see #check_box
+        def _check_box_for_multiple_values(name, attributes)
+          value = attributes.delete(:value)
+
+          if value.nil?
+            raise ArgumentError,
+              "check_box with multiple: true requires a value: (for example, " \
+              "f.check_box(#{name.to_s.inspect}, value: \"abc\", multiple: true))"
+          end
+
+          unsupported = attributes.keys & %i[checked_value unchecked_value]
+          if unsupported.any?
+            raise ArgumentError,
+              "check_box with multiple: true does not support #{unsupported.map { |key| "#{key}:" }.join(" or ")} " \
+              "(use value: for the checked value; an unchecked box sends nothing)"
+          end
+
+          attributes = {
+            type: :checkbox,
+            name: _select_input_name(name, true),
+            id: _input_id_with_value(name, value),
+            value:,
+            **attributes
+          }
+
+          attributes[:checked] = true if _is_in_input_values?(true, _value(name), value)
+
+          input(**attributes)
         end
 
         # @api private

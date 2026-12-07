@@ -548,6 +548,14 @@ RSpec.describe Hanami::Helpers::FormHelper do
       expect(html).to include %(<label for="book-free-shipping">Free Shipping!</label>)
     end
 
+    it "adds the base name from form_for to 'for'" do
+      html = form_for("book", "/books") do |f|
+        f.label "Title", for: "ext-title"
+      end
+
+      expect(html).to include %(<label for="book-ext-title">Title</label>)
+    end
+
     it "renders a label with block" do
       html = render(<<~ERB)
         <%= form_for "/books" do |f| %>
@@ -791,6 +799,154 @@ RSpec.describe Hanami::Helpers::FormHelper do
         <input type="checkbox" name="book[languages][]" value="italian">
         <input type="checkbox" name="book[languages][]" value="english">
       HTML
+    end
+
+    context "with multiple: true" do
+      it "renders with an array name and a value-based id, and no hidden field" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="book-languages-en" value="en">)
+        expect(html).not_to include %(type="hidden" name="book[languages)
+        expect(html).not_to include "multiple"
+      end
+
+      it "makes the id from a slug of the value" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "Brazilian Portuguese", multiple: true
+        end
+
+        expect(html).to include %(id="book-languages-brazilian-portuguese")
+      end
+
+      it "renders a label that points at the check box" do
+        html = render(<<~ERB)
+          <%= form_for("book", "/books") do |f| %>
+            <%= f.check_box "languages", value: "en", multiple: true %>
+            <%= f.label "English", for: "languages.en" %>
+          <% end %>
+        ERB
+
+        expect(html).to include_html <<~HTML
+          <input type="checkbox" name="book[languages][]" id="book-languages-en" value="en">
+          <label for="book-languages-en">English</label>
+        HTML
+      end
+
+      it "allows to override 'id' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, id: "lang-en"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="lang-en" value="en">)
+      end
+
+      it "allows to remove 'id' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, id: nil
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" value="en">)
+      end
+
+      it "allows to override 'name' attribute" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, name: "langs[]"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="langs[]" id="book-languages-en" value="en">)
+      end
+
+      it "allows to specify HTML attributes" do
+        html = form_for("/books") do |f|
+          f.check_box "book.languages", value: "en", multiple: true, class: "form-check-input"
+        end
+
+        expect(html).to include %(<input type="checkbox" name="book[languages][]" id="book-languages-en" value="en" class="form-check-input">)
+      end
+
+      it "raises an error when no value is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true requires a value:/)
+      end
+
+      it "raises an error when checked_value: is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", value: "en", checked_value: "en", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true does not support checked_value:/)
+      end
+
+      it "raises an error when unchecked_value: is given" do
+        expect {
+          form_for("/books") do |f|
+            f.check_box "book.languages", value: "en", unchecked_value: "", multiple: true
+          end
+        }.to raise_error(ArgumentError, /multiple: true does not support unchecked_value:/)
+      end
+
+      context "with filled params" do
+        let(:params) { {book: {languages: %w[en de]}} }
+
+        it "checks the check boxes for values in the params" do
+          html = render(<<~ERB)
+            <%= form_for("/books") do |f| %>
+              <%= f.check_box "book.languages", value: "en", multiple: true %>
+              <%= f.check_box "book.languages", value: "fr", multiple: true %>
+            <% end %>
+          ERB
+
+          expect(html).to include_html <<~HTML
+            <input type="checkbox" name="book[languages][]" id="book-languages-en" value="en" checked="checked">
+            <input type="checkbox" name="book[languages][]" id="book-languages-fr" value="fr">
+          HTML
+        end
+      end
+
+      context "with integer values and string params" do
+        let(:params) { {book: {author_ids: %w[1 3]}} }
+
+        it "checks the check boxes for matching values" do
+          html = render(<<~ERB)
+            <%= form_for("/books") do |f| %>
+              <%= f.check_box "book.author_ids", value: 1, multiple: true %>
+              <%= f.check_box "book.author_ids", value: 2, multiple: true %>
+            <% end %>
+          ERB
+
+          expect(html).to include_html <<~HTML
+            <input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1" checked="checked">
+            <input type="checkbox" name="book[author_ids][]" id="book-author-ids-2" value="2">
+          HTML
+        end
+      end
+
+      context "with values" do
+        let(:values) { {book: Struct.new(:author_ids).new([1, 3])} }
+
+        it "checks the check boxes for values in the array, comparing as strings" do
+          html = form_for("/books", values:) do |f|
+            f.check_box("book.author_ids", value: "1", multiple: true) +
+              f.check_box("book.author_ids", value: "2", multiple: true)
+          end
+
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1" checked="checked">)
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-2" value="2">)
+        end
+
+        it "does not check the check box when the value is not an array" do
+          html = form_for("/books", values: {book: {author_ids: "1"}}) do |f|
+            f.check_box "book.author_ids", value: "1", multiple: true
+          end
+
+          expect(html).to include %(<input type="checkbox" name="book[author_ids][]" id="book-author-ids-1" value="1">)
+        end
+      end
     end
 
     context "with filled params" do
