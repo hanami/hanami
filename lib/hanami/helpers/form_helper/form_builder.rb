@@ -72,6 +72,21 @@ module Hanami
         EMPTY_STRING = ""
         private_constant :EMPTY_STRING
 
+        # Formats for date and time values, keyed by input type. These are the value formats that
+        # browsers expect for each input type.
+        #
+        # @api private
+        #
+        # @see #_date_time_attributes
+        DATE_TIME_FORMATS = {
+          date: "%Y-%m-%d",
+          "datetime-local": "%Y-%m-%dT%H:%M",
+          time: "%H:%M",
+          month: "%Y-%m",
+          week: "%G-W%V"
+        }.freeze
+        private_constant :DATE_TIME_FORMATS
+
         include Hanami::View::Helpers::EscapeHelper
         include Hanami::View::Helpers::TagHelper
 
@@ -433,6 +448,9 @@ module Hanami
 
         # Returns a date input tag.
         #
+        # If the value is a `Date`, `Time` or `DateTime`, it is formatted as `YYYY-MM-DD`, the
+        # format that browsers expect. String values (such as from request params) are not changed.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -446,10 +464,16 @@ module Hanami
         #   f.date_field("user.birth_date", class: "form-control")
         #   => <input type="date" name="user[birth_date]" id="user-birth-date" value="" class="form-control">
         #
+        # @example Date value
+        #   form_for("/users", values: {user: {birth_date: Date.new(2024, 1, 1)}}) do |f|
+        #     f.date_field("user.birth_date")
+        #   end
+        #   => <input type="date" name="user[birth_date]" id="user-birth-date" value="2024-01-01">
+        #
         # @api public
         # @since 2.1.0
         def date_field(name, **attributes)
-          input(**_attributes(:date, name, attributes))
+          input(**_date_time_attributes(:date, name, attributes))
         end
 
         # Returns a datetime input tag.
@@ -487,6 +511,11 @@ module Hanami
 
         # Returns a datetime-local input tag.
         #
+        # If the value is a `Date`, `Time` or `DateTime`, it is formatted as `YYYY-MM-DDTHH:MM`, the
+        # format that browsers expect. A `datetime-local` input has no time zone, so the value's own
+        # time zone is used, with no conversion. String values (such as from request params) are not
+        # changed.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -500,13 +529,23 @@ module Hanami
         #   f.datetime_local_field("delivery.delivered_at", class: "form-control")
         #   => <input type="datetime-local" name="delivery[delivered_at]" id="delivery-delivered-at" value="" class="form-control">
         #
+        # @example Time value
+        #   form_for("/deliveries", values: {delivery: {delivered_at: Time.new(2024, 1, 1, 10, 0)}}) do |f|
+        #     f.datetime_local_field("delivery.delivered_at")
+        #   end
+        #   => <input type="datetime-local" name="delivery[delivered_at]" id="delivery-delivered-at" value="2024-01-01T10:00">
+        #
         # @api public
         # @since 2.1.0
         def datetime_local_field(name, **attributes)
-          input(**_attributes(:"datetime-local", name, attributes))
+          input(**_date_time_attributes(:"datetime-local", name, attributes))
         end
 
         # Returns a time input tag.
+        #
+        # If the value is a `Time` or `DateTime`, it is formatted as `HH:MM`, the format that
+        # browsers expect. A `Date` has no time, so it is formatted as `00:00`. String values (such
+        # as from request params) are not changed.
         #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
@@ -521,13 +560,22 @@ module Hanami
         #   f.time_field("book.release_hour", class: "form-control")
         #   => <input type="time" name="book[release_hour]" id="book-release-hour" value="" class="form-control">
         #
+        # @example Time value
+        #   form_for("/books", values: {book: {release_hour: Time.new(2024, 1, 1, 10, 0)}}) do |f|
+        #     f.time_field("book.release_hour")
+        #   end
+        #   => <input type="time" name="book[release_hour]" id="book-release-hour" value="10:00">
+        #
         # @api public
         # @since 2.1.0
         def time_field(name, **attributes)
-          input(**_attributes(:time, name, attributes))
+          input(**_date_time_attributes(:time, name, attributes))
         end
 
         # Returns a month input tag.
+        #
+        # If the value is a `Date`, `Time` or `DateTime`, it is formatted as `YYYY-MM`, the format
+        # that browsers expect. String values (such as from request params) are not changed.
         #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
@@ -542,13 +590,23 @@ module Hanami
         #   f.month_field("book.release_month", class: "form-control")
         #   => <input type="month" name="book[release_month]" id="book-release-month" value="" class="form-control">
         #
+        # @example Date value
+        #   form_for("/books", values: {book: {release_month: Date.new(2024, 1, 1)}}) do |f|
+        #     f.month_field("book.release_month")
+        #   end
+        #   => <input type="month" name="book[release_month]" id="book-release-month" value="2024-01">
+        #
         # @api public
         # @since 2.1.0
         def month_field(name, **attributes)
-          input(**_attributes(:month, name, attributes))
+          input(**_date_time_attributes(:month, name, attributes))
         end
 
         # Returns a week input tag.
+        #
+        # If the value is a `Date`, `Time` or `DateTime`, it is formatted as an ISO 8601 week, such
+        # as `2024-W01`, the format that browsers expect. String values (such as from request
+        # params) are not changed.
         #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
@@ -563,10 +621,16 @@ module Hanami
         #   f.week_field("book.release_week", class: "form-control")
         #   => <input type="week" name="book[release_week]" id="book-release-week" value="" class="form-control">
         #
+        # @example Date value
+        #   form_for("/books", values: {book: {release_week: Date.new(2024, 1, 1)}}) do |f|
+        #     f.week_field("book.release_week")
+        #   end
+        #   => <input type="week" name="book[release_week]" id="book-release-week" value="2024-W01">
+        #
         # @api public
         # @since 2.1.0
         def week_field(name, **attributes)
-          input(**_attributes(:week, name, attributes))
+          input(**_date_time_attributes(:week, name, attributes))
         end
 
         # Returns an email input tag.
@@ -1328,17 +1392,30 @@ module Hanami
         end
 
         # @api private
-        # @since 2.1.0
         def _attributes(type, name, attributes)
           attrs = {
-            type: type,
+            type:,
             name: _input_name(name),
             id: _input_id(name),
-            value: _value(name)
+            value: attributes.fetch(:value) { _value(name) }
           }
           attrs.merge!(attributes)
           attrs[:value] = escape_html(attrs[:value]).html_safe
           attrs
+        end
+
+        # Returns the attributes for a date or time input tag. Formats a date or time value (such as
+        # a `Date`, `Time` or `DateTime`) the way browsers expect for the given input type. Returns
+        # other values unchanged, including the strings from request params.
+        #
+        # @api private
+        #
+        # @see #_attributes
+        def _date_time_attributes(type, name, attributes)
+          value = attributes.fetch(:value) { _value(name) }
+          value = value.strftime(DATE_TIME_FORMATS.fetch(type)) if value.respond_to?(:strftime)
+
+          _attributes(type, name, {**attributes, value:})
         end
 
         # @api private
