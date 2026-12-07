@@ -50,7 +50,8 @@ module Hanami
       #   @param base_name [String] the base
       #   @param url [String] the URL for submitting the form
       #   @param values [Hash] values to be used for populating form field values; optional,
-      #     defaults to the template's locals or to a part's `{name => self}`
+      #     defaults to the template's locals or, when called via `helpers` in a part, to
+      #     `{part_name => part}`
       #   @param params [Hash] request param values to be used for populating form field values;
       #     these are used in preference over the `values`; optional, defaults to the current
       #     request's params
@@ -60,14 +61,21 @@ module Hanami
       # @overload form_for(url, values: _form_for_values, params: _form_for_params, **attributes)
       #   @param url [String] the URL for submitting the form
       #   @param values [Hash] values to be used for populating form field values; optional,
-      #     defaults to the template's locals or to a part's `{name => self}`
+      #     defaults to the template's locals or, when called via `helpers` in a part, to
+      #     `{part_name => part}`
       #   @param params [Hash] request param values to be used for populating form field values;
       #     these are used in preference over the `values`; optional, defaults to the current
       #     request's params
       #   @param attributes [Hash] the HTML attributes for the form tag
       #   @yieldparam [FormHelper::FormBuilder] f the form builder
       #
+      # A `javascript:` or `data:` URL can run script when the form is submitted, so these raise an
+      # error. To allow such a URL, mark it as HTML safe.
+      #
       # @return [String] the form HTML
+      #
+      # @raise [ArgumentError] if the URL uses a `javascript:` or `data:` scheme and is not HTML
+      #   safe
       #
       # @see FormHelper
       # @see FormHelper::FormBuilder
@@ -83,7 +91,7 @@ module Hanami
       #   <% end %>
       #
       #   =>
-      #   <form action="/books" method="POST" accept-charset="utf-8" class="form-horizontal">
+      #   <form action="/books" class="form-horizontal" accept-charset="utf-8" method="POST">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <div>
       #       <label for="book-title">Title</label>
@@ -97,15 +105,15 @@ module Hanami
       #
       #   <%= form_for("/books", class: "form-horizontal") do |f| %>
       #     <div>
-      #       <%= f.label "books.title" %>
-      #       <%= f.text_field "books.title", class: "form-control" %>
+      #       <%= f.label "book.title" %>
+      #       <%= f.text_field "book.title", class: "form-control" %>
       #     </div>
       #
       #     <%= f.submit "Create" %>
       #   <% end %>
       #
       #   =>
-      #   <form action="/books" method="POST" accept-charset="utf-8" class="form-horizontal">
+      #   <form action="/books" class="form-horizontal" accept-charset="utf-8" method="POST">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <div>
       #       <label for="book-title">Title</label>
@@ -116,13 +124,13 @@ module Hanami
       #   </form>
       #
       # @example Method override
-      #   <%= form_for("/books/123", method: :put) do |f|
+      #   <%= form_for("/books/123", method: :put) do |f| %>
       #     <%= f.text_field "book.title" %>
       #     <%= f.submit "Update" %>
       #   <% end %>
       #
       #   =>
-      #   <form action="/books/123" accept-charset="utf-8" method="POST">
+      #   <form action="/books/123" method="POST" accept-charset="utf-8">
       #     <input type="hidden" name="_method" value="PUT">
       #     <input type="hidden" name="_csrf_token" value="920cd5bfaecc6e58368950e790f2f7b4e5561eeeab230aa1b7de1b1f40ea7d5d">
       #     <input type="text" name="book[title]" id="book-title" value="Test Driven Development">
@@ -134,7 +142,7 @@ module Hanami
       #   <%= form_for("/songs", values: {song: {title: "Envision"}}) do |f| %>
       #     <%= f.text_field "song.title" %>
       #     <%= f.submit "Create" %>
-      #   <%= end %>
+      #   <% end %>
       #
       #   =>
       #   <form action="/songs" accept-charset="utf-8" method="POST">
@@ -148,6 +156,10 @@ module Hanami
       # @since 2.1.0
       def form_for(base_name, url = nil, values: _form_for_values, params: _form_for_params, **attributes)
         url, base_name = base_name, nil if url.nil?
+
+        if !url.html_safe? && Hanami::View::Helpers::EscapeHelper.unsafe_link_url?(url)
+          raise ArgumentError, "form_for URL must not use a javascript: or data: scheme"
+        end
 
         values = Values.new(values: values, params: params, csrf_token: _form_csrf_token)
 

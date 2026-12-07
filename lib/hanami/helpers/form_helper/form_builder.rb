@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "hanami/utils/deprecation"
 require "hanami/view"
 require_relative "values"
 
@@ -151,8 +152,8 @@ module Hanami
         #   # <%= f.text_field "address.suburb" %>
         #
         #   =>
-        #   <input type="text" name="delivery[customer_name]" id="delivery-customer-name" value="">
         #   <input type="text" name="delivery[address][street]" id="delivery-address-street" value="">
+        #   <input type="text" name="delivery[address][suburb]" id="delivery-address-suburb" value="">
         #
         # @example Multiple levels of nesting
         #   <% f.fields_for "address" do |fa| %>
@@ -185,7 +186,7 @@ module Hanami
         # Yields to the given block for each element in the matching collection value, and applies
         # the base input name to all fields within the block.
         #
-        # Use this whenever generating form fields for an collection of nested fields.
+        # Use this whenever generating form fields for a collection of nested fields.
         #
         # @param name [String] the input name, also used as the base input name for all fields
         #   within the block
@@ -199,8 +200,8 @@ module Hanami
         #   <% end %>
         #
         #   =>
-        #   <input type="text" name="delivery[addresses][][street]" id="delivery-address-0-street" value="">
-        #   <input type="text" name="delivery[addresses][][street]" id="delivery-address-1-street" value="">
+        #   <input type="text" name="delivery[addresses][][street]" id="delivery-addresses-0-street" value="">
+        #   <input type="text" name="delivery[addresses][][street]" id="delivery-addresses-1-street" value="">
         #
         # @example Yielding index and value
         #   <% f.fields_for_collection("bill.addresses") do |fa, i, address| %>
@@ -248,7 +249,7 @@ module Hanami
         #
         #   @example HTML attributes
         #     <%= f.label("book.title", class: "form-label") %>
-        #     # => <label for="book-title" class="form-label">Title</label>
+        #     # => <label class="form-label" for="book-title">Title</label>
         #
         # @overload label(content, **attributes)
         #   Returns a label tag for the field name given as `for:`, with the given content string as
@@ -262,8 +263,8 @@ module Hanami
         #     <%= f.label("Title", for: "book.extended_title") %>
         #     # => <label for="book-extended-title">Title</label>
         #
-        #     f.label("book.extended_title", for: "ext-title")
-        #     # => <label for="ext-title">Extended title</label>
+        #     <%= f.label("Title", for: "ext-title") %>
+        #     # => <label for="ext-title">Title</label>
         #
         # @overload label(field_name, **attributes, &block)
         #   Returns a label tag for the given field name, with the return value of the given block
@@ -309,7 +310,7 @@ module Hanami
         #
         #   @example
         #     <%= f.fieldset do %>
-        #       <%= f.legend("Author") %>
+        #       <%= tag.legend("Author") %>
         #       <%= f.label("author.name") %>
         #       <%= f.text_field("author.name") %>
         #     <% end %>
@@ -376,7 +377,7 @@ module Hanami
         # @example Forcing the "checked" attribute
         #   # Given the request params:
         #   # {delivery: {free_shipping: "0"}}
-        #   f.check_box("deliver.free_shipping", checked: "checked")
+        #   f.check_box("delivery.free_shipping", checked: "checked")
         #
         #   =>
         #   <input type="hidden" name="delivery[free_shipping]" value="0">
@@ -453,6 +454,11 @@ module Hanami
 
         # Returns a datetime input tag.
         #
+        # HTML no longer has a `datetime` input type, so browsers show this input as a plain text
+        # field.
+        #
+        # @deprecated Use {#datetime_local_field} instead. This method will be removed in a future version.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -466,9 +472,16 @@ module Hanami
         #   f.datetime_field("delivery.delivered_at", class: "form-control")
         #   => <input type="datetime" name="delivery[delivered_at]" id="delivery-delivered-at" value="" class="form-control">
         #
+        # @see #datetime_local_field
+        #
         # @api public
         # @since 2.1.0
         def datetime_field(name, **attributes)
+          Hanami::Utils::Deprecation.new(
+            "datetime_field is deprecated and will be removed in a future version. " \
+            "Use datetime_local_field instead"
+          )
+
           input(**_attributes(:datetime, name, attributes))
         end
 
@@ -579,6 +592,9 @@ module Hanami
 
         # Returns a URL input tag.
         #
+        # The value is escaped, but otherwise kept as it is, even if it is not a valid URL. This
+        # means a user can see and correct the value they entered.
+        #
         # @param name [String] the input name
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -595,8 +611,6 @@ module Hanami
         # @api public
         # @since 2.1.0
         def url_field(name, **attributes)
-          attributes[:value] = sanitize_url(attributes.fetch(:value) { _value(name) })
-
           input(**_attributes(:url, name, attributes))
         end
 
@@ -714,8 +728,8 @@ module Hanami
         #   => <input type="range" name="book[discount_percentage]" id="book-discount-percentage" value="">
         #
         # @example Advanced attributes
-        #   f.range_field("book.discount_percentage", min: 1, max: 1'0, step: 1)
-        #   => <input type="number" name="book[discount_percentage]" id="book-discount-percentage" value="" min="1" max="100" step="1">
+        #   f.range_field("book.discount_percentage", min: 1, max: 100, step: 1)
+        #   => <input type="range" name="book[discount_percentage]" id="book-discount-percentage" value="" min="1" max="100" step="1">
         #
         # @api public
         # @since 2.1.0
@@ -733,7 +747,9 @@ module Hanami
         #
         # @example Basic usage
         #   f.text_area("user.hobby")
-        #   => <textarea name="user[hobby]" id="user-hobby"></textarea>
+        #   =>
+        #   <textarea name="user[hobby]" id="user-hobby">
+        #   </textarea>
         #
         #   f.text_area "user.hobby", "Football"
         #   =>
@@ -804,6 +820,11 @@ module Hanami
         # When editing a resource, the form automatically assigns the `checked` HTML attribute for
         # the tag.
         #
+        # Several radio buttons share one name, so each tag's default `id` includes its value: the
+        # field's id, then a dash, then the value in lower case with each run of other characters
+        # replaced by a dash. For example, `"Non-Fiction"` for `"book.category"` gives an id of
+        # `"book-category-non-fiction"`. Pass `id:` to use a different id.
+        #
         # @param name [String] the input name
         # @param value [String] the input value
         # @param attributes [Hash] the tag's HTML attributes
@@ -815,16 +836,16 @@ module Hanami
         #   f.radio_button("book.category", "Non-Fiction")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction">
-        #   <input type="radio" name="book[category]" value="Non-Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">
         #
         # @example HTML Attributes
         #   f.radio_button("book.category", "Fiction", class: "form-check")
         #   f.radio_button("book.category", "Non-Fiction", class: "form-check")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction" class="form-check">
-        #   <input type="radio" name="book[category]" value="Non-Fiction" class="form-check">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction" class="form-check">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" class="form-check">
         #
         # @example Automatic checked value
         #   # Given the request params:
@@ -833,13 +854,39 @@ module Hanami
         #   f.radio_button("book.category", "Non-Fiction")
         #
         #   =>
-        #   <input type="radio" name="book[category]" value="Fiction">
-        #   <input type="radio" name="book[category]" value="Non-Fiction" checked="checked">
+        #   <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">
+        #
+        # @example Labels
+        #   # Point a label at a radio button by adding the value to the field name
+        #   <%= f.radio_button("book.category", "Non-Fiction") %>
+        #   <%= f.label("Non-fiction", for: "book.category.non-fiction") %>
+        #
+        #   # Or put the radio button inside the label, which needs no id
+        #   <label>
+        #     <%= f.radio_button("book.category", "Fiction") %>
+        #     Fiction
+        #   </label>
+        #
+        #   =>
+        #   <input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">
+        #   <label for="book-category-non-fiction">Non-fiction</label>
+        #
+        #   <label>
+        #     <input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">
+        #     Fiction
+        #   </label>
         #
         # @api public
         # @since 2.1.0
         def radio_button(name, value, **attributes)
-          attributes = {type: :radio, name: _input_name(name), value: value, **attributes}
+          attributes = {
+            type: :radio,
+            name: _input_name(name),
+            id: _radio_button_id(name, value),
+            value:,
+            **attributes
+          }
           attributes[:checked] = true if _value(name).to_s == value.to_s
 
           input(**attributes)
@@ -868,13 +915,18 @@ module Hanami
         # Returns a select input tag containing option tags for the given values.
         #
         # The values should be an enumerable of pairs of content (the displayed text for the option)
-        # and value (the value for the option) strings.
+        # and value (the value for the option) strings. For example, `{"Italy" => "it"}` gives
+        # `<option value="it">Italy</option>`.
+        #
+        # Note that {#datalist} reads pairs in the opposite order.
         #
         # When editing a resource, automatically assigns the `selected` HTML attribute for any
-        # option tags matching the resource's values.
+        # option tags matching the resource's values. For a multiple select, this includes every
+        # option whose value is in the resource's array of values.
         #
         # @param name [String] the input name
-        # @param values [Hash] a Hash to generate `<option>` tags.
+        # @param values [Hash, Array] a Hash or Array of content and value pairs to generate
+        #   `<option>` tags
         # @param attributes [Hash] the tag's HTML attributes
         #
         # @return [String] the tag
@@ -948,8 +1000,8 @@ module Hanami
         #   f.select("book.stores", values, multiple: true)
         #
         #   =>
-        #   <select name="book[store][]" id="book-store" multiple="multiple">
-        #    <option value="it">Italy</option>
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple">
+        #     <option value="it">Italy</option>
         #     <option value="au">Australia</option>
         #   </select>
         #
@@ -958,9 +1010,22 @@ module Hanami
         #   f.select("book.stores", values, multiple: true, class: "form-control")
         #
         #   =>
-        #   <select name="book[store][]" id="book-store" multiple="multiple" class="form-control">
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple" class="form-control">
         #     <option value="it">Italy</option>
         #     <option value="au">Australia</option>
+        #   </select>
+        #
+        # @example Multiple select with selected options
+        #   # Given the following request params:
+        #   # {book: {stores: ["it", "us"]}}
+        #   values = {"Italy" => "it", "Australia" => "au", "United States" => "us"}
+        #   f.select("book.stores", values, multiple: true)
+        #
+        #   =>
+        #   <select name="book[stores][]" id="book-stores" multiple="multiple">
+        #     <option value="it" selected="selected">Italy</option>
+        #     <option value="au">Australia</option>
+        #     <option value="us" selected="selected">United States</option>
         #   </select>
         #
         # @example Values as an array, supporting repeated entries
@@ -971,7 +1036,7 @@ module Hanami
         #             ["Italy", "it"],
         #             ...
         #             ["Zimbabwe", "zw"]]
-        #   f.select("book.stores", values)
+        #   f.select("book.store", values)
         #
         #   =>
         #   <select name="book[store]" id="book-store">
@@ -1012,8 +1077,14 @@ module Hanami
 
         # Returns a datalist input tag.
         #
+        # The values can be an array of values, or pairs of value and content (text shown with the
+        # option). For example, `{"Italy" => "it"}` gives `<option value="Italy">it</option>`.
+        #
+        # Note that this is the opposite order to {#select}, which reads pairs as content and value.
+        #
         # @param name [String] the input name
-        # @param values [Array,Hash] a collection that is transformed into `<option>` tags
+        # @param values [Array, Hash] an Array of values, or a Hash or Array of value and content
+        #   pairs, to generate `<option>` tags
         # @param list [String] the name of list for the text input; also the id of datalist
         # @param attributes [Hash] the tag's HTML attributes
         #
@@ -1021,7 +1092,7 @@ module Hanami
         #
         # @example Basic Usage
         #   values = ["Italy", "Australia"]
-        #   f.datalist("book.stores", values, "books")
+        #   f.datalist("book.store", values, "books")
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1032,7 +1103,7 @@ module Hanami
         #
         # @example Options As Hash
         #   values = Hash["Italy" => "it", "Australia" => "au"]
-        #   f.datalist("book.stores", values, "books")
+        #   f.datalist("book.store", values, "books")
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1043,18 +1114,18 @@ module Hanami
         #
         # @example Specifying custom attributes for the datalist input
         #   values = ["Italy", "Australia"]
-        #   f.datalist "book.stores", values, "books", datalist: {class: "form-control"}
+        #   f.datalist "book.store", values, "books", datalist: {class: "form-control"}
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
-        #   <datalist id="books" class="form-control">
+        #   <datalist class="form-control" id="books">
         #     <option value="Italy"></option>
         #     <option value="Australia"></option>
         #   </datalist>
         #
         # @example Specifying custom attributes for the options list
         #   values = ["Italy", "Australia"]
-        #   f.datalist("book.stores", values, "books", options: {class: "form-control"})
+        #   f.datalist("book.store", values, "books", options: {class: "form-control"})
         #
         #   =>
         #   <input type="text" name="book[store]" id="book-store" value="" list="books">
@@ -1110,7 +1181,7 @@ module Hanami
         #
         # @example Returning content from a block
         #   <%= f.button class: "btn btn-secondary" do %>
-        #     <span class="oi oi-check">
+        #     <span class="oi oi-check"></span>
         #   <% end %>
         #
         #   =>
@@ -1126,9 +1197,10 @@ module Hanami
 
         # Returns an image input tag, to be used as a visual button for the form.
         #
-        # For security reasons, you should use the absolute URL of the given image.
+        # The source can be a relative URL (such as a path) or an absolute URL. It is escaped, but
+        # otherwise used as it is.
         #
-        # @param source [String] The absolute URL of the image
+        # @param source [String] the URL of the image
         # @param attributes [Hash] the tag's HTML attributes
         #
         # @return [String] the tag
@@ -1136,6 +1208,14 @@ module Hanami
         # @example Basic usage
         #   f.image_button("https://hanamirb.org/assets/button.png")
         #   => <input type="image" src="https://hanamirb.org/assets/button.png">
+        #
+        # @example Relative URL
+        #   f.image_button("/images/button.png")
+        #   => <input type="image" src="/images/button.png">
+        #
+        # @example Asset URL
+        #   f.image_button(asset_url("button.png"))
+        #   => <input type="image" src="/assets/button-5ab8ed16.png">
         #
         # @example HTML Attributes
         #   f.image_button("https://hanamirb.org/assets/button.png", name: "image", width: "50")
@@ -1145,7 +1225,7 @@ module Hanami
         # @since 2.1.0
         def image_button(source, **attributes)
           attributes[:type] = :image
-          attributes[:src] = sanitize_url(source)
+          attributes[:src] = source
 
           input(**attributes)
         end
@@ -1177,7 +1257,7 @@ module Hanami
         #
         # @example Returning content from a block
         #   <%= f.submit(class: "btn btn-primary") do %>
-        #     <span class="oi oi-check">
+        #     <span class="oi oi-check"></span>
         #   <% end %>
         #
         #   =>
@@ -1285,6 +1365,15 @@ module Hanami
         end
 
         # @api private
+        #
+        # @see #radio_button
+        def _radio_button_id(name, value)
+          value_slug = value.to_s.downcase.gsub(/[^[:alnum:]]+/, "-").delete_prefix("-").delete_suffix("-")
+
+          [_input_id(name), value_slug].reject(&:empty?).join("-")
+        end
+
+        # @api private
         # @since 2.1.0
         def _value(name)
           values.get(*_split_input_name(name).map(&:to_sym))
@@ -1343,7 +1432,7 @@ module Hanami
         # @since 1.2.0
         def _select_option_selected?(value, selected, input_value, multiple)
           if input_value && selected.nil?
-            value.to_s == input_value.to_s
+            _is_in_input_values?(multiple, input_value, value) || _is_current_value?(input_value, value)
           else
             (value == selected) ||
               _is_current_value?(input_value, value) ||
@@ -1365,7 +1454,7 @@ module Hanami
         def _is_in_selected_values?(multiple, selected, value)
           return unless multiple && selected.is_a?(Array)
 
-          selected.include?(value)
+          selected.map(&:to_s).include?(value.to_s)
         end
 
         # @api private
@@ -1373,7 +1462,7 @@ module Hanami
         def _is_in_input_values?(multiple, input_value, value)
           return unless multiple && input_value.is_a?(Array)
 
-          input_value.include?(value)
+          input_value.map(&:to_s).include?(value.to_s)
         end
 
         # @api private

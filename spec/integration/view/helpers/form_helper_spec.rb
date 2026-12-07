@@ -150,6 +150,70 @@ RSpec.describe "Helpers / FormHelper", :app_integration do
     expect(body_field.value).to eq "This is the UPDATED post."
   end
 
+  context "form built in a part" do
+    def before_prepare
+      rewrite "app/views/posts/edit.rb", <<~RUBY
+        module TestApp
+          module Views
+            module Posts
+              class Edit < TestApp::View
+                decorate :post do
+                  Struct.new(:title, :body).new("Hello <world>", "This is the post.")
+                end
+              end
+            end
+          end
+        end
+      RUBY
+
+      write "app/views/parts/post.rb", <<~RUBY
+        module TestApp
+          module Views
+            module Parts
+              class Post < TestApp::Views::Part
+                def edit_form
+                  helpers.form_for("post", "/posts/123", method: :put) do |f|
+                    f.text_field("title") + f.text_area("body")
+                  end
+                end
+              end
+            end
+          end
+        end
+      RUBY
+
+      rewrite "app/templates/posts/edit.html.erb", <<~ERB
+        <h1>Edit post</h1>
+
+        <%= post.edit_form %>
+      ERB
+    end
+
+    it "uses the values from the part" do
+      get "/posts/123/edit"
+
+      html = Capybara.string(last_response.body)
+
+      title_field = html.find("input[name='post[title]']")
+      expect(title_field.value).to eq "Hello <world>"
+
+      body_field = html.find("textarea[name='post[body]']")
+      expect(body_field.value).to eq "This is the post."
+    end
+
+    it "prefers the values from the request params" do
+      put "/posts/123", post: {title: "", body: "This is the UPDATED post."}
+
+      html = Capybara.string(last_response.body)
+
+      title_field = html.find("input[name='post[title]']")
+      expect(title_field.value).to eq ""
+
+      body_field = html.find("textarea[name='post[body]']")
+      expect(body_field.value).to eq "This is the UPDATED post."
+    end
+  end
+
   context "sessions enabled" do
     def before_prepare
       write "config/app.rb", <<~RUBY

@@ -48,6 +48,47 @@ RSpec.describe Hanami::Helpers::FormHelper do
       expect(html).to eq %(<form action="/books" accept-charset="utf-8" method="POST"></form>)
     end
 
+    describe "unsafe URLs" do
+      [
+        "javascript:alert(1)",
+        "JavaScript:alert(1)",
+        " javascript:alert(1)",
+        "java\tscript:alert(1)",
+        "\u0000javascript:alert(1)",
+        "data:text/html,<script>alert(1)</script>"
+      ].each do |url|
+        it "raises an error for #{url.inspect}" do
+          expect { form_for(url) }.to raise_error(ArgumentError, /must not use a javascript: or data: scheme/)
+        end
+
+        it "raises an error for #{url.inspect} with a base name" do
+          expect { form_for("book", url) }.to raise_error(ArgumentError)
+        end
+      end
+
+      [
+        "/books",
+        "books/1",
+        "?page=2",
+        "https://example.com/books",
+        "/javascript:alert(1)"
+      ].each do |url|
+        it "allows #{url.inspect}" do
+          expect(form_for(url)).to include %(action="#{url}")
+        end
+      end
+
+      it "allows an HTML safe URL" do
+        html = form_for("javascript:doThing()".html_safe)
+
+        expect(html).to include %(action="javascript:doThing()")
+      end
+
+      it "allows a nil URL" do
+        expect(form_for(nil)).to eq %(<form accept-charset="utf-8" method="POST"></form>)
+      end
+    end
+
     it "allows to assign 'id' attribute" do
       html = form_for("/books", id: "book-form")
 
@@ -355,6 +396,9 @@ RSpec.describe Hanami::Helpers::FormHelper do
     let(:params) { {book: {categories: [{name: "foo", new: true, genre: nil}]}} }
 
     it "renders" do
+      # Silence the datetime_field deprecation warning
+      allow(Hanami::Utils::Deprecation).to receive(:new)
+
       html = render(<<~ERB)
         <%= form_for("/books") do |f| %>
           <% f.fields_for_collection "book.categories" do |fa| %>
@@ -400,13 +444,13 @@ RSpec.describe Hanami::Helpers::FormHelper do
           <input type="month" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="week" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="email" name="book[categories][][name]" id="book-categories-0-name" value="foo">
-          <input type="url" name="book[categories][][name]" id="book-categories-0-name" value="">
+          <input type="url" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="tel" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="file" name="book[categories][][name]" id="book-categories-0-name">
           <input type="number" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="range" name="book[categories][][name]" id="book-categories-0-name" value="foo">
           <input type="search" name="book[categories][][name]" id="book-categories-0-name" value="foo">
-          <input type="radio" name="book[categories][][name]" value="Fiction">
+          <input type="radio" name="book[categories][][name]" id="book-categories-0-name-fiction" value="Fiction">
           <input type="password" name="book[categories][][name]" id="book-categories-0-name" value="">
           <input type="text" name="book[categories][][name]" id="book-categories-0-name" value="foo" list="books"><datalist id="books"><option value="Italy"></option><option value="United States"></option></datalist>
         </form>
@@ -576,10 +620,34 @@ RSpec.describe Hanami::Helpers::FormHelper do
 
     it "prevents XSS attacks" do
       html = form_for("/books") do |f|
-        f.image_button "<script>alert('xss');</script>"
+        f.image_button %("><script>alert('xss');</script>)
       end
 
-      expect(html).to include %(<input type="image" src="">)
+      expect(html).to include %(<input type="image" src="&quot;&gt;&lt;script&gt;alert(&#39;xss&#39;);&lt;/script&gt;">)
+    end
+
+    it "renders an image button with an absolute path" do
+      html = form_for("/books") do |f|
+        f.image_button "/assets/image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="/assets/image_button.png">)
+    end
+
+    it "renders an image button with a relative path" do
+      html = form_for("/books") do |f|
+        f.image_button "image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="image_button.png">)
+    end
+
+    it "renders an image button with a protocol-relative URL" do
+      html = form_for("/books") do |f|
+        f.image_button "//cdn.example.com/image_button.png"
+      end
+
+      expect(html).to include %(<input type="image" src="//cdn.example.com/image_button.png">)
     end
   end
 
@@ -949,6 +1017,19 @@ RSpec.describe Hanami::Helpers::FormHelper do
   end
 
   describe "#datetime_field" do
+    # Silence the deprecation warning for the examples that check the output
+    before do |example|
+      allow(Hanami::Utils::Deprecation).to receive(:new) unless example.metadata[:deprecation_warning]
+    end
+
+    it "prints a deprecation warning", :deprecation_warning do
+      expect {
+        form_for("/books") do |f|
+          f.datetime_field "book.published_at"
+        end
+      }.to output(/datetime_field is deprecated and will be removed in a future version. Use datetime_local_field instead - called from: #{Regexp.escape(__FILE__)}/).to_stderr
+    end
+
     it "renders" do
       html = form_for("/books") do |f|
         f.datetime_field "book.published_at"
@@ -1530,6 +1611,34 @@ RSpec.describe Hanami::Helpers::FormHelper do
       end
     end
 
+    context "with a value that is not a valid URL" do
+      let(:values) { {book: Struct.new(:website).new(val)} }
+
+      context "without a scheme" do
+        let(:val) { "example.com" }
+
+        it "renders with value" do
+          html = form_for("/books", values: values) do |f|
+            f.url_field "book.website"
+          end
+
+          expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="example.com">)
+        end
+      end
+
+      context "as a path" do
+        let(:params) { {book: {website: "/about"}} }
+
+        it "renders with value" do
+          html = form_for("/books") do |f|
+            f.url_field "book.website"
+          end
+
+          expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="/about">)
+        end
+      end
+    end
+
     context "with escape url" do
       let(:values) { {book: Struct.new(:website).new(val)} }
       let(:val)    { %("onclick=javascript:alert('xss')) }
@@ -1539,7 +1648,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.url_field "book.website"
         end
 
-        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="">)
+        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="&quot;onclick=javascript:alert(&#39;xss&#39;)">)
       end
 
       it "renders with explicit value" do
@@ -1547,7 +1656,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.url_field "book.website", value: val
         end
 
-        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="">)
+        expect(html).to include %(<input type="url" name="book[website]" id="book-website" value="&quot;onclick=javascript:alert(&#39;xss&#39;)">)
       end
     end
   end
@@ -2459,7 +2568,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction")
       end
 
-      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction">)
     end
 
     it "allows to override 'name' attribute" do
@@ -2468,7 +2577,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction", name: "category_name")
       end
 
-      expect(html).to include %(<input type="radio" name="category_name" value="Fiction"><input type="radio" name="category_name" value="Non-Fiction">)
+      expect(html).to include %(<input type="radio" name="category_name" id="book-category-fiction" value="Fiction"><input type="radio" name="category_name" id="book-category-non-fiction" value="Non-Fiction">)
     end
 
     it "allows to specify HTML attributes" do
@@ -2477,7 +2586,68 @@ RSpec.describe Hanami::Helpers::FormHelper do
           f.radio_button("book.category", "Non-Fiction", class: "radio-button")
       end
 
-      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction" class="form-control"><input type="radio" name="book[category]" value="Non-Fiction" class="radio-button">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction" class="form-control"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" class="radio-button">)
+    end
+
+    it "includes the value in the default 'id' attribute, replacing non-alphanumeric characters" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Sci-Fi & Fantasy") +
+          f.radio_button("book.category", "  Crime (True)  ") +
+          f.radio_button("book.category", "Café")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-sci-fi-fantasy" value="Sci-Fi &amp; Fantasy">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-crime-true" value="  Crime (True)  ">)
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-café" value="Café">)
+    end
+
+    it "includes a numeric value in the default 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.rating", 5)
+      end
+
+      expect(html).to include %(<input type="radio" name="book[rating]" id="book-rating-5" value="5">)
+    end
+
+    it "uses the field's 'id' attribute alone for a value with no alphanumeric characters" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "?")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category" value="?">)
+    end
+
+    it "allows to override 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Fiction", id: "fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="fiction" value="Fiction">)
+    end
+
+    it "allows to remove 'id' attribute" do
+      html = form_for("/books") do |f|
+        f.radio_button("book.category", "Fiction", id: nil)
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" value="Fiction">)
+    end
+
+    it "includes the base name in the default 'id' attribute" do
+      html = form_for("book", "/books") do |f|
+        f.radio_button("category", "Fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction">)
+    end
+
+    it "allows a label to point at the radio button" do
+      html = form_for("book", "/books") do |f|
+        f.radio_button("category", "Non-Fiction") +
+          f.label("Non-fiction", for: "category.non-fiction")
+      end
+
+      expect(html).to include %(<input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction"><label for="book-category-non-fiction">Non-fiction</label>)
     end
 
     context "with values" do
@@ -2490,7 +2660,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
             f.radio_button("book.category", "Non-Fiction")
         end
 
-        expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction" checked="checked">)
+        expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">)
       end
     end
 
@@ -2505,7 +2675,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
               f.radio_button("book.category", "Non-Fiction")
           end
 
-          expect(html).to include %(<input type="radio" name="book[category]" value="Fiction"><input type="radio" name="book[category]" value="Non-Fiction" checked="checked">)
+          expect(html).to include %(<input type="radio" name="book[category]" id="book-category-fiction" value="Fiction"><input type="radio" name="book[category]" id="book-category-non-fiction" value="Non-Fiction" checked="checked">)
         end
       end
 
@@ -2519,7 +2689,7 @@ RSpec.describe Hanami::Helpers::FormHelper do
               f.radio_button("book.price", 20.0)
           end
 
-          expect(html).to include %(<input type="radio" name="book[price]" value="10.0"><input type="radio" name="book[price]" value="20.0" checked="checked">)
+          expect(html).to include %(<input type="radio" name="book[price]" id="book-price-10-0" value="10.0"><input type="radio" name="book[price]" id="book-price-20-0" value="20.0" checked="checked">)
         end
       end
     end
@@ -2583,6 +2753,53 @@ RSpec.describe Hanami::Helpers::FormHelper do
         end
 
         expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="us" selected="selected">United States</option></select>)
+      end
+
+      context "with filled params" do
+        let(:option_values) { {"Italy" => "it", "Australia" => "au", "United States" => "us"} }
+        let(:params) { {book: {store: %w[it us]}} }
+
+        it "renders with the values selected" do
+          html = form_for("/books") do |f|
+            f.select "book.store", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+
+        it "also selects the values given as 'selected'" do
+          html = form_for("/books") do |f|
+            f.select "book.store", option_values, multiple: true, options: {selected: %w[au]}
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au" selected="selected">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+      end
+
+      context "with values" do
+        let(:option_values) { {"Italy" => "it", "Australia" => "au", "United States" => "us"} }
+        let(:values) { {book: Struct.new(:store).new(%w[it us])} }
+
+        it "renders with the values selected" do
+          html = form_for("/books", values: values) do |f|
+            f.select "book.store", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[store][]" id="book-store" multiple="multiple"><option value="it" selected="selected">Italy</option><option value="au">Australia</option><option value="us" selected="selected">United States</option></select>)
+        end
+      end
+
+      context "with integer option values and string params" do
+        let(:option_values) { {"Fiction" => 1, "Poetry" => 2, "History" => 3} }
+        let(:params) { {book: {category_ids: %w[1 3]}} }
+
+        it "renders with the values selected" do
+          html = form_for("/books") do |f|
+            f.select "book.category_ids", option_values, multiple: true
+          end
+
+          expect(html).to include %(<select name="book[category_ids][]" id="book-category-ids" multiple="multiple"><option value="1" selected="selected">Fiction</option><option value="2">Poetry</option><option value="3" selected="selected">History</option></select>)
+        end
       end
     end
 
