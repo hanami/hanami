@@ -49,6 +49,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley in #1673)
 - Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley in #1673)
 - Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley in #1673)
+- Run the middleware from a `resources` block (added with `use`) for the resource's member routes when the block also has a `member` block with its own middleware. These member routes are `show`, `edit`, `update`, `destroy` and the routes in the `member` block. Middleware from the `resources` block runs first, then middleware from the `member` block, whatever their order in the routes file. Also, middleware from a `member` block no longer runs for nested resources whose param starts with `id`, such as the `:idea_id` param of `resources :ideas`. (@timriley)
 
 ### Security
 

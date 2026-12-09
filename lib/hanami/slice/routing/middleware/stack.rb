@@ -56,6 +56,7 @@ module Hanami
           # @api private
           def initialize
             @stack = Hash.new { |hash, key| hash[key] = [] }
+            @outer_prefixes = {}
             @namespaces = [Hanami::Middleware]
           end
 
@@ -64,6 +65,7 @@ module Hanami
           def initialize_copy(source)
             super
             @stack = stack.dup
+            @outer_prefixes = outer_prefixes.dup
             @namespaces = namespaces.dup
           end
 
@@ -106,12 +108,32 @@ module Hanami
             self
           end
 
+          # Makes the middleware for a path prefix, and for the paths under it, run after the
+          # middleware for an outer path prefix, even when the outer prefix is not the start of the
+          # path.
+          #
+          # This is for the `member` block in a `resources` block. The block's routes use an `:id`
+          # param (`/books/:id`) while the `resources` block itself uses `/books/:book_id`, but the
+          # member routes must still run the `resources` block's middleware.
+          #
+          # @param path_prefix [String] the inner path prefix, such as `"/books/:id"`
+          # @param outer [String] the outer path prefix, such as `"/books/:book_id"`
+          #
+          # @return [self]
+          #
+          # @api private
+          def nest(path_prefix, outer:)
+            @outer_prefixes[path_prefix] = outer
+            self
+          end
+
           # @since 2.0.0
           # @api private
           def update(other)
             other.stack.each do |path_prefix, items|
               stack[path_prefix].concat(items)
             end
+            outer_prefixes.update(other.outer_prefixes)
             self
           end
 
@@ -158,6 +180,11 @@ module Hanami
             end
           end
 
+          protected
+
+          # @api private
+          attr_reader :outer_prefixes
+
           private
 
           # @since 2.0.0
@@ -168,11 +195,31 @@ module Hanami
           # @since 2.0.0
           # @api private
           def stack_for(current_path)
-            @stack.each_with_object([]) do |(path, stack), result|
-              next unless current_path.start_with?(path)
+            stack_paths_for(current_path).flat_map { |path| @stack[path] }
+          end
 
-              result.push(stack)
-            end.flatten(1)
+          # Returns the path prefixes whose middleware apply to the given path, outermost first.
+          #
+          # These are the prefixes that the path starts with. If the path is nested in an outer
+          # prefix (see {#nest}), the outer prefix's paths come first, so its middleware runs first.
+          def stack_paths_for(current_path)
+            own_paths = @stack.keys.select { |path| path_under?(current_path, path) }
+
+            nested_path = @outer_prefixes.keys
+              .select { |path| path_under?(current_path, path) }
+              .max_by(&:length)
+            return own_paths unless nested_path
+
+            stack_paths_for(@outer_prefixes.fetch(nested_path)) | own_paths
+          end
+
+          # Returns true if the path is the prefix, or starts with it followed by a "/".
+          #
+          # This compares whole segments, so that "/ideas/:idea_id" is not under "/ideas/:id".
+          def path_under?(path, prefix)
+            return true if path == prefix
+
+            path.start_with?(prefix.end_with?("/") ? prefix : "#{prefix}/")
           end
 
           # @since 2.0.0

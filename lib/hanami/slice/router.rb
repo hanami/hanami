@@ -215,6 +215,11 @@ module Hanami
       def member(&block)
         resource_builder = plural_resource_builder_for(:member)
 
+        # Member routes use an `:id` param, so their path prefix does not start with this block's
+        # own prefix (which uses `:book_id`). Nest the member prefix in this block's prefix so that
+        # member routes still run this block's middleware, before the middleware from `member`.
+        middleware_stack.nest(resource_builder.member_path_prefix.to_s, outer: path_prefix.to_s)
+
         within_prefixes(
           resource_builder.member_path_prefix,
           resource_builder.member_name_prefix,
