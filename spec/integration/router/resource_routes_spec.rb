@@ -489,6 +489,22 @@ RSpec.describe "Router / Resource routes" do
       end
     end
 
+    describe "within a scope without a path inside a resource" do
+      let(:routes) {
+        proc {
+          resources :books do
+            scope do
+              collection {}
+            end
+          end
+        }
+      }
+
+      it "raises an error" do
+        expect { router }.to raise_error(ArgumentError, /not inside a nested scope/)
+      end
+    end
+
     describe "within another collection" do
       let(:routes) {
         proc {
@@ -596,6 +612,24 @@ RSpec.describe "Router / Resource routes" do
         proc {
           resources :books do
             scope "admin" do
+              member {}
+            end
+          end
+        }
+      }
+
+      it "raises an error" do
+        expect { router }.to raise_error(ArgumentError, /not inside a nested scope/)
+      end
+    end
+
+    # A member block here would get a router scope of its own, so its middleware would not cover
+    # the resource's own member routes.
+    describe "within a scope without a path inside a resource" do
+      let(:routes) {
+        proc {
+          resources :books do
+            scope do
               member {}
             end
           end

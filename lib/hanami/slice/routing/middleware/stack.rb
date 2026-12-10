@@ -2,7 +2,6 @@
 
 require "hanami/router"
 require "hanami/middleware"
-require "hanami/middleware/app"
 require "hanami/errors"
 
 module Hanami
@@ -11,23 +10,16 @@ module Hanami
       # @since 2.0.0
       # @api private
       module Middleware
-        # Wraps a rack app with a middleware stack
+        # An ordered list of middleware, such as the app's `config.middleware`.
         #
-        # We use this class to add middlewares to the rack application generated from
-        # {Hanami::Slice::Router}.
+        # A {Hanami::Slice::Router} keeps one list for its root scope, whose middleware runs for
+        # every request, and one for each router scope given middleware with `use` in the routes.
+        # When the router is frozen, it gives each list to its scope (see {#apply_to}).
         #
         # ```
         # stack = Hanami::Slice::Routing::Middleware::Stack.new
         # stack.use(Rack::ContentType, "text/html")
-        # stack.to_rack_app(a_rack_app)
-        # ```
-        #
-        # Middlewares can be mounted on specific paths:
-        #
-        # ```
-        # stack.with("/api") do
-        #   stack.use(Rack::ContentType, "application/json")
-        # end
+        # stack.apply_to(router.root_scope)
         # ```
         #
         # @see Hanami::Config#middleware
@@ -36,10 +28,6 @@ module Hanami
         # @api private
         class Stack
           include Enumerable
-
-          # @since 2.0.0
-          # @api private
-          attr_reader :stack
 
           # Returns an array of Ruby namespaces from which to load middleware classes specified by
           # symbol names given to {#use}.
@@ -52,20 +40,17 @@ module Hanami
           # @since 2.0.0
           attr_reader :namespaces
 
-          # @since 2.0.0
           # @api private
           def initialize
-            @stack = Hash.new { |hash, key| hash[key] = [] }
-            @outer_prefixes = {}
+            # Each entry is `[middleware, args, kwargs, block]`, as given to `Scope#use`.
+            @entries = []
             @namespaces = [Hanami::Middleware]
           end
 
-          # @since 2.0.0
           # @api private
           def initialize_copy(source)
             super
-            @stack = stack.dup
-            @outer_prefixes = outer_prefixes.dup
+            @entries = @entries.dup
             @namespaces = namespaces.dup
           end
 
@@ -84,6 +69,9 @@ module Hanami
           #
           # @param spec [Symbol, Class] the middleware name or class name
           # @param args [Array, nil] Arguments to pass to the middleware's `.new` method
+          # @param path_prefix [String] only "/" is supported, which is the default. For middleware
+          #   that runs only for some routes, call `use` inside a `scope` or `slice` block in the
+          #   routes instead.
           # @param before [Class, nil] an optional (already added) middleware class to add the
           #   middleware before
           # @param after [Class, nil] an optional (already added) middleware class to add the
@@ -91,138 +79,67 @@ module Hanami
           #
           # @return [self]
           #
+          # @raise [UnsupportedMiddlewareSpecError] if given a `path_prefix:` other than "/"
+          #
           # @api public
           # @since 2.0.0
           def use(spec, *args, path_prefix: ::Hanami::Router::DEFAULT_PREFIX, before: nil, after: nil, **kwargs, &blk)
-            middleware = resolve_middleware_class(spec)
-            item = [middleware, args, kwargs, blk]
+            unless path_prefix.to_s == ::Hanami::Router::DEFAULT_PREFIX
+              raise UnsupportedMiddlewareSpecError,
+                "Middleware for path prefix #{path_prefix.to_s.inspect} is not supported. " \
+                "Call `use` inside a `scope` or `slice` block in your routes instead."
+            end
+
+            entry = [resolve_middleware_class(spec), args, kwargs, blk]
 
             if before
-              @stack[path_prefix].insert((idx = index_of(before, path_prefix)).zero? ? 0 : idx - 1, item)
+              @entries.insert((idx = index_of(before)).zero? ? 0 : idx - 1, entry)
             elsif after
-              @stack[path_prefix].insert(index_of(after, path_prefix) + 1, item)
+              @entries.insert(index_of(after) + 1, entry)
             else
-              @stack[path_prefix].push(item)
+              @entries.push(entry)
             end
 
             self
           end
 
-          # Makes the middleware for a path prefix, and for the paths under it, run after the
-          # middleware for an outer path prefix, even when the outer prefix is not the start of the
-          # path.
+          # Adds the middleware from another stack to the end of this one.
           #
-          # This is for the `member` block in a `resources` block. The block's routes use an `:id`
-          # param (`/books/:id`) while the `resources` block itself uses `/books/:book_id`, but the
-          # member routes must still run the `resources` block's middleware.
-          #
-          # @param path_prefix [String] the inner path prefix, such as `"/books/:id"`
-          # @param outer [String] the outer path prefix, such as `"/books/:book_id"`
-          #
-          # @return [self]
-          #
-          # @api private
-          def nest(path_prefix, outer:)
-            @outer_prefixes[path_prefix] = outer
-            self
-          end
-
-          # @since 2.0.0
           # @api private
           def update(other)
-            other.stack.each do |path_prefix, items|
-              stack[path_prefix].concat(items)
-            end
-            outer_prefixes.update(other.outer_prefixes)
+            @entries.concat(other.to_a)
             self
           end
 
-          # @since 2.0.0
+          # Adds the middleware to the given router scope, in order.
+          #
+          # @param scope [Hanami::Router::Scope]
+          #
           # @api private
-          def to_rack_app(app)
-            unless Hanami.bundled?("rack")
-              raise "Add \"rack\" to your `Gemfile` to run Hanami as a rack app"
-            end
-
-            mapping = to_hash
-            return app if mapping.empty?
-
-            Hanami::Middleware::App.new(app, mapping)
-          end
-
-          # @since 2.0.0
-          # @api private
-          def to_hash
-            @stack.each_with_object({}) do |(path, _), result|
-              result[path] = stack_for(path)
+          def apply_to(scope)
+            @entries.each do |middleware, args, kwargs, blk|
+              scope.use(middleware, *args, **kwargs, &blk)
             end
           end
 
-          # @since 2.0.0
           # @api private
           def empty?
-            @stack.empty?
+            @entries.empty?
           end
 
-          # @since 2.0.0
+          # Yields each entry: `[middleware, args, kwargs, block]`.
+          #
           # @api private
           def each(&blk)
-            @stack.each(&blk)
+            @entries.each(&blk)
           end
-
-          # @since 2.0.0
-          # @api private
-          def mapped(builder, prefix, &blk)
-            if prefix == ::Hanami::Router::DEFAULT_PREFIX
-              builder.instance_eval(&blk)
-            else
-              builder.map(prefix, &blk)
-            end
-          end
-
-          protected
-
-          # @api private
-          attr_reader :outer_prefixes
 
           private
 
-          # @since 2.0.0
-          def index_of(middleware, path_prefix)
-            @stack[path_prefix].index { |(m, *)| m.equal?(middleware) }
+          def index_of(middleware)
+            @entries.index { |(m, *)| m.equal?(middleware) }
           end
 
-          # @since 2.0.0
-          # @api private
-          def stack_for(current_path)
-            stack_paths_for(current_path).flat_map { |path| @stack[path] }
-          end
-
-          # Returns the path prefixes whose middleware apply to the given path, outermost first.
-          #
-          # These are the prefixes that the path starts with. If the path is nested in an outer
-          # prefix (see {#nest}), the outer prefix's paths come first, so its middleware runs first.
-          def stack_paths_for(current_path)
-            own_paths = @stack.keys.select { |path| path_under?(current_path, path) }
-
-            nested_path = @outer_prefixes.keys
-              .select { |path| path_under?(current_path, path) }
-              .max_by(&:length)
-            return own_paths unless nested_path
-
-            stack_paths_for(@outer_prefixes.fetch(nested_path)) | own_paths
-          end
-
-          # Returns true if the path is the prefix, or starts with it followed by a "/".
-          #
-          # This compares whole segments, so that "/ideas/:idea_id" is not under "/ideas/:id".
-          def path_under?(path, prefix)
-            return true if path == prefix
-
-            path.start_with?(prefix.end_with?("/") ? prefix : "#{prefix}/")
-          end
-
-          # @since 2.0.0
           def resolve_middleware_class(spec)
             case spec
             when Symbol then load_middleware_class(spec)
@@ -236,7 +153,6 @@ module Hanami
             end
           end
 
-          # @since 2.0.0
           def load_middleware_class(spec)
             begin
               require "hanami/middleware/#{spec}"

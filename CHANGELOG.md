@@ -36,6 +36,13 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Format `Date`, `Time` and `DateTime` values in `f.date_field`, `f.datetime_local_field`, `f.time_field`, `f.month_field` and `f.week_field` the way browsers expect. For example, a `Time` value in `f.datetime_local_field` is now `2024-01-01T10:00`, not `2024-01-01 10:00:00 +1000` (which browsers reject, and would show as empty). You no longer need to pass a formatted `value:`, so after a failed form submission the field keeps what the user typed. String values (including request params) are not changed. (@timriley in #1675)
 - Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley in #1673)
 - Move `config.code_reloading` to `config.reloading.enabled`, alongside the new `config.reloading.watch_dirs`. The default is unchanged: `true` in development and `false` in all other environments. (@timriley in #1672)
+- **BREAKING:** Middleware added with `use` inside a `scope`, `slice`, `resources`, `member` or `collection` block in your routes now runs only for the routes defined in that block, after the router chooses the route. Previously, it ran before routing, for every request whose path started with the block's path. Middleware from `config.middleware`, and `use` outside any block, still runs before routing. (@timriley)
+
+  - Middleware in a block can't send a request to a different route. If it changes the request method, the app responds with 405. Put middleware that should affect routing, such as `Rack::MethodOverride`, in `config.middleware`.
+  - For a request that matches no route, the middleware of the deepest block matching the path still runs. So authentication in `scope "admin"` also covers unknown paths under `/admin`.
+  - Blocks with the same path share their middleware.
+  - `use` in a `resources` block now also runs for `index`, `new` and `create`. `use` in a `collection` block now runs only for `index`, `new`, `create` and the routes in the block.
+  - `use` at the top of a slice's `config/routes.rb` runs after routing when the app includes the slice with `slice`.
 
 ### Deprecated
 
@@ -43,13 +50,15 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Removed
 
+- **BREAKING:** Remove `path_prefix:` from `config.middleware.use`. A prefix other than `"/"` now raises a `Hanami::UnsupportedMiddlewareSpecError`. Call `use` inside a `scope` or `slice` block in your routes instead. (@timriley)
+
 ### Fixed
 
 - Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley in #1673)
 - Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley in #1673)
 - Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley in #1673)
 - Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley in #1673)
-- Run the middleware from a `resources` block (added with `use`) for the resource's member routes when the block also has a `member` block with its own middleware. These member routes are `show`, `edit`, `update`, `destroy` and the routes in the `member` block. Middleware from the `resources` block runs first, then middleware from the `member` block, whatever their order in the routes file. Also, middleware from a `member` block no longer runs for nested resources whose param starts with `id`, such as the `:idea_id` param of `resources :ideas`. (@timriley)
+- Run the middleware from a `resources` block (added with `use`) for the resource's member routes when the block also has a `member` block with its own middleware. These member routes are `show`, `edit`, `update`, `destroy` and the routes in the `member` block. Middleware from the `resources` block runs first, then middleware from a `member` or `collection` block, whatever their order in the routes file. Also, middleware from a `member` block no longer runs for nested resources whose param starts with `id`, such as the `:idea_id` param of `resources :ideas`. (@timriley)
 
 ### Security
 

@@ -16,45 +16,92 @@ module Hanami
       # @api private
       attr_reader :inflector
 
+      # Returns the middleware for every request, which the router runs before routing: the
+      # middleware Hanami adds, then the app's `config.middleware`, then any middleware given to
+      # `use` outside a `scope` or `slice` block in the routes.
+      #
+      # @return [Hanami::Slice::Routing::Middleware::Stack]
+      #
       # @api private
-      attr_reader :middleware_stack
+      attr_reader :root_middleware
 
       # @api private
       attr_reader :path_prefix
 
       # @api private
-      def initialize(
-        routes:,
-        inflector:,
-        middleware_stack: Routing::Middleware::Stack.new,
-        prefix: ::Hanami::Router::DEFAULT_PREFIX,
-        **kwargs,
-        &blk
-      )
+      def initialize(routes:, inflector:, prefix: Hanami::Router::DEFAULT_PREFIX, **kwargs, &block)
         @path_prefix = Hanami::Router::Prefix.new(prefix)
         @inflector = inflector
-        @middleware_stack = middleware_stack
+
+        @root_middleware = Routing::Middleware::Stack.new
+        # The middleware given to `use` inside a `scope` or `slice` block, by router scope.
+        @scope_middleware = {}
+
         @resource_stack = []
-        instance_eval(&blk)
-        super(**kwargs, &routes)
+
+        super(**kwargs) do
+          instance_eval(&block)
+          instance_eval(&routes) if routes
+        end
       end
 
+      # Gives the collected middleware to the router's scopes, then freezes the router, which builds
+      # the middleware.
+      #
       # @api private
       def freeze
         return self if frozen?
 
-        remove_instance_variable(:@middleware_stack)
+        apply_middleware
         super
       end
 
+      # Returns the router, frozen, as the slice's Rack app. The router runs the middleware itself.
+      #
       # @api private
       def to_rack_app
-        middleware_stack.to_rack_app(self)
+        unless Hanami.bundled?("rack")
+          raise "Add \"rack\" to your `Gemfile` to run Hanami as a rack app"
+        end
+
+        freeze
       end
 
+      # Adds a middleware for the routes in the current scope (see `Hanami::Router#use`), or for
+      # every request when called outside any `scope` or `slice` block.
+      #
+      # Supports the same arguments as `config.middleware.use`, including `before:` and `after:`.
+      #
       # @api private
-      def use(*args, **kwargs, &blk)
-        middleware_stack.use(*args, **kwargs.merge(path_prefix: path_prefix.to_s), &blk)
+      def use(*args, **kwargs, &block)
+        scope = current_scope
+        middleware =
+          if scope.root?
+            root_middleware
+          else
+            @scope_middleware[scope] ||= Routing::Middleware::Stack.new
+          end
+
+        middleware.use(*args, **kwargs, &block)
+      end
+
+      # Returns the middleware as `[path, entries]` pairs: one for the root middleware, with "/" as
+      # its path, and one for each router scope given middleware with {#use}, with the scope's path.
+      # The entries are those yielded by {Routing::Middleware::Stack#each}. This is for listing the
+      # middleware, such as in the `hanami middleware` command.
+      #
+      # Two scopes can have the same path, such as `scope("a") { scope("b") }` and `scope("a/b")`.
+      # Each gets its own pair.
+      #
+      # This is available only until the router is frozen, when it gives the middleware to its
+      # scopes.
+      #
+      # @return [Array<Array(String, Array)>]
+      #
+      # @api private
+      def middleware_with_paths
+        [[::Hanami::Router::DEFAULT_PREFIX, root_middleware.to_a]] +
+          @scope_middleware.map { |scope, middleware| [scope.path, middleware.to_a] }
       end
 
       # Yields a block for routes to resolve their action components from the given slice.
@@ -78,13 +125,13 @@ module Hanami
       #
       # @api public
       # @since 2.0.0
-      def slice(slice_name, at:, as: nil, &blk)
-        blk ||= @resolver.find_slice(slice_name).routes
+      def slice(slice_name, at:, as: nil, &block)
+        block ||= @resolver.find_slice(slice_name).routes
 
         prev_resolver = @resolver
         @resolver = @resolver.to_slice(slice_name)
 
-        scope(at, as:, &blk)
+        scope(at, as:, &block)
       ensure
         @resolver = prev_resolver
       end
@@ -151,6 +198,10 @@ module Hanami
       # name first, like the `new_book` and `edit_book` routes, give `as: [:latest, nil]`, which
       # names the route `latest_books`.
       #
+      # Middleware added with `use` in this block runs for the routes in the block, and also for the
+      # resource's own collection routes: `index`, `new` and `create`. It runs after any middleware
+      # from the `resources` block.
+      #
       # @example
       #   resources :books do
       #     collection do
@@ -171,7 +222,9 @@ module Hanami
       def collection(&block)
         resource_builder = plural_resource_builder_for(:collection)
 
-        within_prefixes(
+        within_resource_path_scope(
+          resource_builder,
+          resource_builder.collection_path,
           resource_builder.collection_path_prefix,
           resource_builder.collection_name_prefix,
           &block
@@ -195,6 +248,10 @@ module Hanami
       # name first, like the `new_book` and `edit_book` routes, give `as: [:publish, nil]`, which
       # names the route `publish_book`.
       #
+      # Middleware added with `use` in this block runs for the routes in the block, and also for the
+      # resource's own member routes: `show`, `edit`, `update` and `destroy`. It runs after any
+      # middleware from the `resources` block.
+      #
       # @example
       #   resources :books do
       #     member do
@@ -215,12 +272,9 @@ module Hanami
       def member(&block)
         resource_builder = plural_resource_builder_for(:member)
 
-        # Member routes use an `:id` param, so their path prefix does not start with this block's
-        # own prefix (which uses `:book_id`). Nest the member prefix in this block's prefix so that
-        # member routes still run this block's middleware, before the middleware from `member`.
-        middleware_stack.nest(resource_builder.member_path_prefix.to_s, outer: path_prefix.to_s)
-
-        within_prefixes(
+        within_resource_path_scope(
+          resource_builder,
+          resource_builder.member_path,
           resource_builder.member_path_prefix,
           resource_builder.member_name_prefix,
           &block
@@ -228,6 +282,18 @@ module Hanami
       end
 
       private
+
+      # Gives each list of middleware to its router scope. The router builds each scope's middleware
+      # when it is frozen, so this must happen first.
+      def apply_middleware
+        root_middleware.apply_to(root_scope)
+        @scope_middleware.each { |scope, middleware| middleware.apply_to(scope) }
+
+        # The scopes now hold the middleware, and the frozen router can't take more, so these lists
+        # are no longer needed.
+        remove_instance_variable(:@root_middleware)
+        remove_instance_variable(:@scope_middleware)
+      end
 
       # Returns the builder for the current `resources` block, for use by the `collection` and
       # `member` blocks.
@@ -245,7 +311,7 @@ module Hanami
             "#{block_name} must be used inside a `resources` block, not a singular `resource` block"
         end
 
-        unless resource_builder.member_scope?(@path_prefix, @name_prefix)
+        unless resource_builder.directly_inside?(@path_prefix, @name_prefix, current_scope)
           raise ArgumentError,
             "#{block_name} must be used directly inside a `resources` block, not inside a nested scope"
         end
@@ -264,13 +330,51 @@ module Hanami
           inflector:
         )
 
-        resource_builder.add_routes(self)
-        within_resource(resource_builder, &block) if block
+        within_resource_path_scope(resource_builder, resource_builder.path) do
+          within_resource_path_scope(resource_builder, resource_builder.collection_path) do
+            resource_builder.add_collection_routes(self)
+          end
+
+          within_resource_path_scope(resource_builder, resource_builder.member_path) do
+            resource_builder.add_member_routes(self)
+          end
+
+          within_resource(resource_builder, &block) if block
+        end
+      end
+
+      # Runs the block in the router scope at the given path, which is relative to the resource's
+      # path prefix, as if the block were in `scope(path)` placed where the resource is defined.
+      # Routes in the block use the given prefixes, which default to those outside the resource.
+      #
+      # A resource's routes and blocks live in three router scopes: one at the resource's path (such
+      # as `/books`) for everything in the resource, and two inside it, for the collection routes
+      # (at `/books`) and the member routes (at `/books/:id`). The router gives blocks at the same
+      # path the same scope, so the resource's own routes and every `collection` or `member` block
+      # find these same scopes. This means `use` in a `member` block covers `show`, `edit`, `update`
+      # and `destroy` too, which matters for middleware such as an owner check, and `use` in a
+      # `collection` block covers `index`, `new` and `create`.
+      def within_resource_path_scope(
+        resource_builder,
+        path,
+        path_prefix = resource_builder.path_prefix,
+        name_prefix = resource_builder.name_prefix,
+        &block
+      )
+        within_prefixes(resource_builder.path_prefix, resource_builder.name_prefix) do
+          scope(path) { within_prefixes(path_prefix, name_prefix, &block) }
+        end
       end
 
       def within_resource(resource_builder, &block)
         @resource_stack.push(resource_builder)
-        resource_builder.scope(self, &block)
+
+        # Change only the prefixes, and stay in the resource's router scope (see #build_resource).
+        within_prefixes(
+          resource_builder.scope_path_prefix,
+          resource_builder.scope_name_prefix,
+          &block
+        )
       ensure
         @resource_stack.pop
       end
@@ -289,20 +393,31 @@ module Hanami
       #
       # @api private
       class ResourceBuilder
-        ROUTE_OPTIONS = {
+        # The routes on the resource's collection, with paths relative to {#collection_path}.
+        COLLECTION_ROUTES = {
           index: {method: :get},
-          new: {method: :get, path_suffix: "/new", name_prefix: "new"},
-          create: {method: :post},
-          show: {method: :get, path_suffix: "/:id"},
-          edit: {method: :get, path_suffix: "/:id/edit", name_prefix: "edit"},
-          update: {method: :patch, path_suffix: "/:id"},
-          destroy: {method: :delete, path_suffix: "/:id"}
+          new: {method: :get, path: "/new", name_prefix: "new"},
+          create: {method: :post}
         }.freeze
 
-        PLURAL_ACTIONS = %i[index new create show edit update destroy].freeze
+        # The routes on a single member of the resource, with paths relative to {#member_path}.
+        MEMBER_ROUTES = {
+          show: {method: :get},
+          edit: {method: :get, path: "/edit", name_prefix: "edit"},
+          update: {method: :patch},
+          destroy: {method: :delete}
+        }.freeze
+
+        PLURAL_ACTIONS = (COLLECTION_ROUTES.keys + MEMBER_ROUTES.keys).freeze
         SINGULAR_ACTIONS = (PLURAL_ACTIONS - %i[index]).freeze
 
         attr_reader :name
+
+        # The resource's path, relative to {#path_prefix}.
+        attr_reader :path
+
+        # The router's path and name prefixes outside this resource.
+        attr_reader :path_prefix, :name_prefix
 
         # @param path_prefix [Hanami::Router::Prefix] the router's path prefix outside this resource
         # @param name_prefix [Hanami::Router::Prefix] the router's name prefix outside this resource
@@ -318,25 +433,40 @@ module Hanami
           @path = options[:path] || name.to_s
         end
 
-        def scope(router, &block)
-          router.scope(scope_path, as: scope_name, &block)
+        # Returns the router's path prefix for the routes in this resource's block.
+        def scope_path_prefix
+          @path_prefix.join(scope_path)
         end
 
-        def add_routes(router)
-          actions.each do |action|
-            add_route(router, action, ROUTE_OPTIONS.fetch(action))
-          end
+        # Returns the router's name prefix for the routes in this resource's block.
+        def scope_name_prefix
+          @name_prefix.join(scope_name)
+        end
+
+        def add_collection_routes(router)
+          add_routes(router, COLLECTION_ROUTES, collection_path)
+        end
+
+        def add_member_routes(router)
+          add_routes(router, MEMBER_ROUTES, member_path)
         end
 
         def plural?
           @type == :plural
         end
 
-        # Returns true if the given router prefixes are those of this resource's own scope. This is
-        # false if another scope has been opened inside the resource's block.
-        def member_scope?(path_prefix, name_prefix)
-          path_prefix.to_s == @path_prefix.join(scope_path).to_s &&
-            name_prefix.to_s == @name_prefix.join(scope_name).to_s
+        # Returns true if the given router prefixes and router scope are those of this resource's
+        # block. This is false if another scope has been opened inside the block, with or without a
+        # path. A scope without a path keeps the prefixes, so only the router scope shows it.
+        def directly_inside?(path_prefix, name_prefix, router_scope)
+          path_prefix.to_s == scope_path_prefix.to_s &&
+            name_prefix.to_s == scope_name_prefix.to_s &&
+            router_scope.path == @path_prefix.join(@path).to_s
+        end
+
+        # Returns the path of this resource's collection routes, relative to {#path_prefix}.
+        def collection_path
+          @path
         end
 
         # Returns the router's path prefix for this resource's collection routes.
@@ -344,7 +474,7 @@ module Hanami
         # Collection routes are added from inside the resource's member scope (where paths include
         # the resource's ID param), so this is built from the path prefix outside the resource.
         def collection_path_prefix
-          @path_prefix.join(@path)
+          @path_prefix.join(collection_path)
         end
 
         # Returns the router's name prefix for this resource's collection routes.
@@ -357,7 +487,13 @@ module Hanami
         # This is the same as the resource's own scope, except it uses an `:id` param rather than a
         # `:<name>_id` param.
         def member_path_prefix
-          @path_prefix.join("#{@path}/:id")
+          @path_prefix.join(member_path)
+        end
+
+        # Returns the path of this resource's member routes, relative to {#path_prefix}. A singular
+        # resource has just one member, so its member routes need no ID.
+        def member_path
+          plural? ? "#{@path}/:id" : @path
         end
 
         # Returns the router's name prefix for this resource's member routes.
@@ -366,10 +502,6 @@ module Hanami
         end
 
         private
-
-        def singular?
-          !plural?
-        end
 
         def scope_path
           if plural?
@@ -394,20 +526,18 @@ module Hanami
           end
         end
 
-        def add_route(router, action, route_options)
-          path = "/#{@path}#{route_suffix(route_options[:path_suffix])}"
-          to = "#{key_path_base}#{CONTAINER_KEY_DELIMITER}#{action}"
-          as = route_name(action, route_options[:name_prefix])
+        # Adds a route for each of the given routes whose action this resource has.
+        def add_routes(router, routes, base_path)
+          routes.each do |action, options|
+            next unless actions.include?(action)
 
-          router.public_send(route_options[:method], path, to:, as:)
+            path = "/#{base_path}#{options[:path]}"
+            to = "#{key_path_base}#{CONTAINER_KEY_DELIMITER}#{action}"
+            as = route_name(action, options[:name_prefix])
+
+            router.public_send(options[:method], path, to:, as:)
+          end
         end
-
-        def route_suffix(suffix)
-          return suffix.sub(LEADING_ID_REGEX, "") if suffix && singular?
-
-          suffix
-        end
-        LEADING_ID_REGEX = %r{\A/:id}
 
         def key_path_base
           @key_path_base ||= @options[:to] || begin

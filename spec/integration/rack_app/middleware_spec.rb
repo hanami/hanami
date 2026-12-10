@@ -279,7 +279,7 @@ RSpec.describe "Hanami web app", :app_integration do
       mod = Module.new
       app = Class.new(Hanami::App) { config.middleware.use(mod) }
 
-      expect(app.config.middleware.stack["/"][0]).to include(mod)
+      expect(app.config.middleware.first).to include(mod)
     end
   end
 

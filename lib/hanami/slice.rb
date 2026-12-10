@@ -1346,7 +1346,7 @@ module Hanami
             use(Hanami::Middleware::Assets, config: slice.app.config)
           end
 
-          middleware_stack.update(config.middleware_stack)
+          root_middleware.update(config.middleware)
         end
       end
       # rubocop:enable Metrics/CyclomaticComplexity, Metrics/PerceivedComplexity
