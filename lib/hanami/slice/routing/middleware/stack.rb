@@ -93,7 +93,7 @@ module Hanami
             entry = [resolve_middleware_class(spec), args, kwargs, blk]
 
             if before
-              @entries.insert((idx = index_of(before)).zero? ? 0 : idx - 1, entry)
+              @entries.insert(index_of(before), entry)
             elsif after
               @entries.insert(index_of(after) + 1, entry)
             else
