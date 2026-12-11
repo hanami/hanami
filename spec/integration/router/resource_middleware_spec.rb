@@ -66,11 +66,10 @@ RSpec.describe "Router / Resource routes / Middleware" do
       expect(routed("GET", "/books/1/reviews/2")).to eq "books.reviews.show root,books"
     end
 
-    # The block's routes are under `/books/:book_id`, which does not include the `/books` path of
-    # the index and create routes. Use `collection` or an enclosing scope for middleware on these.
-    it "does not run the middleware for the index and create routes" do
-      expect(routed("GET", "/books")).to eq "books.index root"
-      expect(routed("POST", "/books")).to eq "books.create root"
+    it "runs the middleware for the index, new and create routes" do
+      expect(routed("GET", "/books")).to eq "books.index root,books"
+      expect(routed("GET", "/books/new")).to eq "books.new root,books"
+      expect(routed("POST", "/books")).to eq "books.create root,books"
     end
   end
 
@@ -181,7 +180,7 @@ RSpec.describe "Router / Resource routes / Middleware" do
       }
 
       it "runs the middleware from each enclosing scope, outermost first" do
-        expect(routed("GET", "/en/books")).to eq "books.index root,locale"
+        expect(routed("GET", "/en/books")).to eq "books.index root,locale,books"
         expect(routed("GET", "/en/books/1")).to eq "books.show root,locale,books,member"
         expect(routed("POST", "/en/books/1/publish")).to eq "books.publish root,locale,books,member"
         expect(routed("GET", "/en/books/1/reviews")).to eq "books.reviews.index root,locale,books"
@@ -209,7 +208,7 @@ RSpec.describe "Router / Resource routes / Middleware" do
       }
 
       it "runs the middleware from each enclosing block, outermost first" do
-        expect(routed("GET", "/books/1/reviews")).to eq "books.reviews.index root,books"
+        expect(routed("GET", "/books/1/reviews")).to eq "books.reviews.index root,books,reviews"
         expect(routed("GET", "/books/1/reviews/2")).to eq "books.reviews.show root,books,reviews,member"
         expect(routed("POST", "/books/1/reviews/2/approve")).to eq "books.reviews.approve root,books,reviews,member"
       end
@@ -230,14 +229,15 @@ RSpec.describe "Router / Resource routes / Middleware" do
       }
     }
 
-    # The collection block's path prefix (`/books`) starts every path of the resource, so its
-    # middleware runs for all of the resource's routes, the same as for `scope "books"`.
-    it "runs the middleware for all of the resource's routes" do
+    it "runs the middleware for the resource's collection routes and the routes in the collection block" do
       expect(routed("GET", "/books")).to eq "books.index root,collection"
       expect(routed("POST", "/books")).to eq "books.create root,collection"
       expect(routed("GET", "/books/new")).to eq "books.new root,collection"
       expect(routed("GET", "/books/latest")).to eq "books.latest root,collection"
-      expect(routed("GET", "/books/1")).to eq "books.show root,collection"
+    end
+
+    it "does not run the middleware for member routes" do
+      expect(routed("GET", "/books/1")).to eq "books.show root"
     end
   end
 end
