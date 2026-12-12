@@ -47,10 +47,7 @@ gem "rouge"
 gem "i18n"
 
 # For testing validation contract i18n integration
-gem "dry-validation"
-
-# Required for custom messages backends; remove once dry-validation requires dry-schema 1.17.
-gem "dry-schema", "~> 1.17"
+gem "dry-validation", ">= 1.12"
 
 # Work around RDoc/JRuby incompatibiltiy: rdoc 8 depends on rbs 4, whose native C extension can't
 # build on JRuby.
