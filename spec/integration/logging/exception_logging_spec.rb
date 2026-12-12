@@ -71,6 +71,7 @@ RSpec.describe "Logging / Exception logging", :app_integration do
       end
 
       expect(logs.lines.length).to be > 10
+      expect(logs).to start_with("[test_app] [ERROR]")
       expect(logs).to match %r{GET 500 \d+(µs|ms) 127.0.0.1 /}
       expect(logs).to include("unhandled (TestApp::Actions::Test::UnhandledError)")
 
