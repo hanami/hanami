@@ -27,73 +27,29 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Added
 
-- Add a `multiple: true` option to `f.check_box`, for check boxes that let users choose several values for one field. For example, `f.check_box("book.languages", value: "en", multiple: true)` gives `name="book[languages][]"` and `id="book-languages-en"`, so you can point a label at it with `f.label("English", for: "book.languages.en")`. The check box is checked when the field's value is an array that contains its value (compared as strings, so integer values match string params). It has no hidden "unchecked" field. `multiple: true` requires `value:`, and does not take `checked_value:` or `unchecked_value:`. The existing form, with an explicit `name: "book[languages][]"`, still works. (@timriley in #1675)
-- Add `config.reloading.watch_dirs` to set the directories that hanami-reloader watches for changes. Use this to reload the app when files change in a directory outside the default `app/`, `config/`, `lib/` and `slices/`, such as one loaded by a provider with its own Zeitwerk loader: `config.reloading.watch_dirs += ["auth_app"]`. (@afomera in #1672)
-
-### Changed
-
-- Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley in #1673)
-- Format `Date`, `Time` and `DateTime` values in `f.date_field`, `f.datetime_local_field`, `f.time_field`, `f.month_field` and `f.week_field` the way browsers expect. For example, a `Time` value in `f.datetime_local_field` is now `2024-01-01T10:00`, not `2024-01-01 10:00:00 +1000` (which browsers reject, and would show as empty). You no longer need to pass a formatted `value:`, so after a failed form submission the field keeps what the user typed. String values (including request params) are not changed. (@timriley in #1675)
-- Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley in #1673)
-- Move `config.code_reloading` to `config.reloading.enabled`, alongside the new `config.reloading.watch_dirs`. The default is unchanged: `true` in development and `false` in all other environments. (@timriley in #1672)
-- **BREAKING:** Middleware added with `use` inside a `scope`, `slice`, `resources`, `member` or `collection` block in your routes now runs only for the routes defined in that block, after the router chooses the route. Previously, it ran before routing, for every request whose path started with the block's path. Middleware from `config.middleware`, and `use` outside any block, still runs before routing. (@timriley in #1677)
-
-  - Middleware in a block can't send a request to a different route. If it changes the request method, the app responds with 405. Put middleware that should affect routing, such as `Rack::MethodOverride`, in `config.middleware`.
-  - For a request that matches no route, the middleware of the deepest block matching the path still runs. So authentication in `scope "admin"` also covers unknown paths under `/admin`.
-  - Blocks with the same path share their middleware.
-  - `use` in a `resources` block now also runs for `index`, `new` and `create`. `use` in a `collection` block now runs only for `index`, `new`, `create` and the routes in the block.
-  - `use` at the top of a slice's `config/routes.rb` runs after routing when the app includes the slice with `slice`.
-
-### Deprecated
-
-- Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley in #1673)
-
-### Removed
-
-- **BREAKING:** Remove `path_prefix:` from `config.middleware.use`. A prefix other than `"/"` now raises a `Hanami::UnsupportedMiddlewareSpecError`. Call `use` inside a `scope` or `slice` block in your routes instead. (@timriley in #1677)
-
-### Fixed
-
-- Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley in #1673)
-- Use the part as the default form values when calling `helpers.form_for` inside a part, as documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley in #1673)
-- Keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`, in `f.image_button`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley in #1673)
-- Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley in #1673)
-- Use the app name as the `progname` when logging a request error. Previously the exception message was the `progname`, so a log entry for `raise "boom"` started with `[boom] [ERROR]` in development, and had `"progname":"boom"` in production JSON logs. Hanami now requires dry-logger 1.4 or later. (@timriley in #1678)
-- Run the middleware from a `resources` block (added with `use`) for the resource's member routes when the block also has a `member` block with its own middleware. These member routes are `show`, `edit`, `update`, `destroy` and the routes in the `member` block. Middleware from the `resources` block runs first, then middleware from a `member` or `collection` block, whatever their order in the routes file. Also, middleware from a `member` block no longer runs for nested resources whose param starts with `id`, such as the `:idea_id` param of `resources :ideas`. (@timriley)
-- Add middleware given `before:` just before the named middleware, in both `config.middleware.use` and `use` in your routes. Previously, unless the named middleware was first, the new middleware was added one place too early. For example, with `A`, `B` and `C` added, `use X, before: C` gave `A, X, B, C` rather than `A, B, X, C`. (@timriley in #1677)
-
-### Security
-
-- Raise an `ArgumentError` from `form_for` when its URL uses a `javascript:` or `data:` scheme, since this would run script when the form is submitted. Schemes are found the way browsers find them, ignoring case, tabs, newlines and leading control characters. To allow such a URL, mark it as HTML safe. (@timriley in #1673)
-
-[unreleased]: https://github.com/hanami/hanami/compare/v3.1.0.rc1.1...HEAD
-
-## [3.1.0.rc1.1] - 2026-11-27
-
-### Fixed
-
-- Stop `hanami` commands from raising a `Hanami::GemVersionError` outside a bundle, such as `hanami new` right after `gem install hanami`, when an older version of another Hanami gem is installed. `Hanami.bundled?` now activates Hanami's own gems only at a version on the same major.minor as hanami, rather than the latest installed version. (@timriley in #1671)
-
-[3.1.0.rc1.1]: https://github.com/hanami/hanami/compare/v3.1.0.rc1...v3.1.0.rc1.1
-
-## [3.1.0.rc1] - 2026-11-27
-
-### Added
-
-- Reload an app's code in place via `Hanami.app.reload`, without restarting the Ruby process. (@afomera and @timriley in #1625)
+- Reload an app's code in place via `Hanami.app.reload`, without restarting the Ruby process. (@afomera and @timriley in #1625, #1672)
 
     This unloads the app and all its slices, then prepares them again, picking up changes to code, settings, providers, routes and slices themselves. The app class itself is kept, so `run Hanami.app` in `config.ru` continues to work, which means that `config/app.rb` itself is not reloaded.
 
-    Configure this with `config.code_reloading`, which defaults to `true` in development and `false` in all other environments.
-- When `hanami` is required, check that first-party gems (hanami-action, hanami-view, etc.) share the hanami gem's major.minor version, raising a `Hanami::GemVersionError` when they don't. Set `HANAMI_SKIP_GEM_VERSION_CHECK=1` to skip the check. (@parndt in #1661)
-- Add `collection` blocks to `resources` in routes, for routes on the resource's collection rather than a single member. For example, `resources :books do collection do get "/latest", to: "books.latest", as: :latest end end` gives `GET /books/latest`, named `books_latest`. (@timriley in #1646)
-- Add `member` blocks to `resources` in routes, for routes on a single member that receive the resource's ID as `:id`, the same as its `show` route. Other routes inside a `resources` block receive it as `:<name>_id`, which suits nested child resources. For example, `resources :books do member do post "/publish", to: "books.publish", as: :publish end end` gives `POST /books/:id/publish`, named `book_publish`. (@timriley in #1669)
+    To support this, Hanami now loads slice files (such as `config/slices/admin.rb`), `config/routes.rb` and `config/settings.rb` with `load` rather than `require`. Code in these files runs again each time the app is prepared after a reload.
+
+    Configure this with `config.reloading.enabled`, which defaults to `true` in development and `false` in all other environments. When it is `false`, `Hanami.app.reload` raises a `Hanami::SliceLoadError`.
+
+    Set `config.reloading.watch_dirs` to choose the directories that hanami-reloader watches for changes. Use this to reload the app when files change in a directory outside the default `app/`, `config/`, `lib/` and `slices/`, such as one loaded by a provider with its own Zeitwerk loader: `config.reloading.watch_dirs += ["auth_app"]`.
+
+    For this, require dry-system 1.3 or later.
+- Add `member` and `collection` blocks to `resources` in routes. (@timriley in #1646, #1669, #1677)
+
+    Routes in a `member` block are for a single member, and receive the resource's ID as `:id`, the same as its `show` route. Other routes inside a `resources` block receive it as `:<name>_id`, which suits nested child resources. For example, `resources :books do member do post "/publish", to: "books.publish", as: :publish end end` gives `POST /books/:id/publish`, named `book_publish`.
+
+    Routes in a `collection` block are for the resource's collection rather than a single member. For example, `resources :books do collection do get "/latest", to: "books.latest", as: :latest end end` gives `GET /books/latest`, named `books_latest`.
+
+    Middleware added with `use` in a `member` block runs for `show`, `edit`, `update`, `destroy` and the routes in the block. In a `collection` block, it runs for `index`, `new`, `create` and the routes in the block. Middleware from the `resources` block runs first, then middleware from a `member` or `collection` block, whatever their order in the routes file.
+
+    `member` and `collection` blocks must be directly inside a plural `resources` block. Elsewhere, including inside a `scope` within the `resources` block, they raise an `ArgumentError`.
 - Add `#slice` to `Hanami::Router::NotFoundError` and `Hanami::Router::NotAllowedError`, returning the slice whose router could not match the request. Error handling such as the hanami-webconsole detailed error page uses this to list the slice's routes. (@afomera in #1624)
-- Translate dry-validation contract error messages using the slice's i18n, following its translation files, default locale and current locale. Contracts defined in a slice namespace, as well as contracts given to actions via `params do` or `contract do` blocks, use the same `dry_validation.errors` keys as dry-validation's own I18n backend, falling back to dry-validation's bundled English messages. Requires dry-schema 1.17 or later. Set `config.messages.backend` on a contract to opt out. (@parndt in #1662)
 - Load settings from `config/settings/default.yml` and `config/settings/[HANAMI_ENV].yml`, via the new `Hanami::Settings::YAMLFileStore`. Values in `ENV` continue to take precedence. (@aaronmallen in #1627)
 - Make `Hanami::Settings::EnvStore` public API, for use when building your own `config.settings_store`. (@timriley in #1670)
-- Set the `HANAMI_APP_PATH` env var to load the Hanami app class from a file other than `config/app.rb`, such as `HANAMI_APP_PATH=app/hanami.rb`. This is useful for apps that combine Hanami with another framework. (@sandbergja in #1665)
-- Build a database URL from separate env vars when no `DATABASE_URL` is given: `DATABASE_SCHEME` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST` (defaulting to `localhost`), `DATABASE_PORT` and `DATABASE_NAME`. These follow the same slice prefix and gateway suffix rules as `DATABASE_URL`, such as `MAIN__DATABASE_HOST` or `DATABASE_HOST__EXTRA`. For SQLite, `DATABASE_NAME` is the path to the database file. (@aaronmallen in #1621)
 - Apply sensible SQLite pragmas to every connection for apps using SQLite, via hanami-db's `Hanami::DB::SQLite::Pragmas`: `journal_mode = wal`, `synchronous = normal`, `mmap_size` of 128MiB, `journal_size_limit` of 64MiB and `cache_size = 2000`. (@cllns in #1637, @timriley via hanami/hanami-db#28)
 
     These are given to Sequel as `connect_sqls`. Any `connect_sqls` you provide via a gateway's `connection_options` run after these, so your own pragmas take precedence. To opt out, call `skip_defaults :connect_sqls` (or `skip_defaults` for all defaults) in your SQL adapter config:
@@ -109,7 +65,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
     Existing SQLite apps will switch to WAL mode on upgrade. WAL mode is persisted in the database file, and SQLite creates `-wal` and `-shm` files beside the database while it is in use.
 
-    Switching to WAL mode writes to the database file, which a read-only connection cannot do. For gateways using `connection_options readonly: true`, Hanami leaves out the `journal_mode` pragma. Hanami does not detect `?readonly=true` in a database URL, however. A gateway made read-only this way, on a database that is not already in WAL mode, will fail to connect with `SQLite3::ReadOnlyException: attempt to write a readonly database`. Give `readonly: true` in `connection_options` instead, or skip the defaults for that gateway: 
+    Switching to WAL mode writes to the database file, which a read-only connection cannot do. For gateways using `connection_options readonly: true`, Hanami leaves out the `journal_mode` pragma. Hanami does not detect `?readonly=true` in a database URL, however. A gateway made read-only this way, on a database that is not already in WAL mode, will fail to connect with `SQLite3::ReadOnlyException: attempt to write a readonly database`. Give `readonly: true` in `connection_options` instead, or skip the defaults for that gateway:
 
     ```ruby
     # config/providers/db.rb
@@ -123,31 +79,39 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
     ```
 
     Note: this skips all of the default pragmas. You may want to add back the ones that help reads, like `mmap_size` and `cache_size`, which the example above does not set. Add them via `connect_sqls` in the gateway's `connection_options`.
-- Support JRuby. Recognize JDBC database URLs (`jdbc:sqlite:`, `jdbc:postgresql:`, `jdbc:mysql:`) in the db provider, and raise a helpful error when the matching JDBC gem (`jdbc-sqlite3`, `jdbc-postgres` or `jdbc-mysql`) is missing. (@parndt in #1617, @timriley in #1641)
+- Build a database URL from separate env vars when no `DATABASE_URL` is given: `DATABASE_SCHEME` (required), `DATABASE_USER`, `DATABASE_PASSWORD`, `DATABASE_HOST` (defaulting to `localhost`), `DATABASE_PORT` and `DATABASE_NAME`. These follow the same slice prefix and gateway suffix rules as `DATABASE_URL`, such as `MAIN__DATABASE_HOST` or `DATABASE_HOST__EXTRA`. For SQLite, `DATABASE_NAME` is the path to the database file. (@aaronmallen in #1621)
+- Translate Dry Validation contract error messages using the slice's i18n, following its translation files, default locale and current locale. Contracts defined in a slice namespace, as well as contracts given to actions via `params do` or `contract do` blocks, use the same `dry_validation.errors` keys as Dry Validation's own I18n backend, falling back to Dry Validation's bundled English messages. Requires dry-validation 1.12 or later. Set `config.messages.backend = :yaml` on a contract to opt out. (@parndt in #1662)
+- When `hanami` is required, check that first-party gems (hanami-action, hanami-view, etc.) share the hanami gem's major.minor version, raising a `Hanami::GemVersionError` when they don't. Set `HANAMI_SKIP_GEM_VERSION_CHECK=1` to skip the check. Outside a bundle, `Hanami.bundled?` activates Hanami's own gems only at a version on the same major.minor as hanami, rather than the latest installed version, so commands like `hanami new` work when other versions of these gems are installed. (@parndt in #1661, @timriley in #1671)
+- Add a `multiple: true` option to `f.check_box`, for check boxes that let users choose several values for one field. For example, `f.check_box("book.languages", value: "en", multiple: true)` gives `name="book[languages][]"` and `id="book-languages-en"`, so you can point a label at it with `f.label("English", for: "book.languages.en")`. The check box is checked when the field's value is an array that contains its value (compared as strings, so integer values match string params). It has no hidden "unchecked" field. `multiple: true` requires `value:`, and does not take `checked_value:` or `unchecked_value:`. The existing form, with an explicit `name: "book[languages][]"`, still works. (@timriley in #1675)
+- Support JRuby. Recognize JDBC database URLs (`jdbc:sqlite:`, `jdbc:postgresql:`, `jdbc:mysql:`) in the db provider, and raise a helpful error when the matching JDBC gem (`jdbc-sqlite3`, `jdbc-postgres` or `jdbc-mysql`) is missing. (@parndt in #1617, @timriley in #1640, #1641, #1667)
+- Check the `HANAMI_APP_PATH` env var to load the Hanami app class from a file other than `config/app.rb`, such as `HANAMI_APP_PATH=app/hanami.rb`. This is useful for apps that combine Hanami with another framework. A relative path is found from the current directory only. Unlike `config/app.rb`, Hanami does not look for it in parent directories. (@sandbergja in #1665)
 
 ### Changed
 
-- In routes, pass the `as:` option of `resources` through the inflector, in the same way as the resource name. Previously `as:` was used exactly as given. Now, member routes and routes nested under the resource use its singular form, and the index and create routes use its plural form. (@timriley in #1643)
+- **Breaking:** Middleware added with `use` inside a `scope`, `slice`, `resources`, `member` or `collection` block in your routes now runs only for the routes defined in that block, after the router chooses the route. Previously, it ran before routing, for every request whose path started with the block's path. Middleware from `config.middleware`, and `use` outside any block, still runs before routing. (@timriley in #1677 and 891e270e)
 
-    For example, `resources :items, as: :data` now gives `datum`, `edit_datum` and `datum_reviews` for member and nested routes, and `data` for the index route. To change how a name is inflected, add a custom inflection with `config.inflections` in your app.
-- dry-validation contracts in a slice, and those given to actions as `params do`/`contract do` blocks, now give error messages in the slice's current locale (falling back to English) rather than always in English. Set `config.messages.backend = :yaml` on a contract to keep the previous behaviour. (@parndt in #1662)
-- In `form_for`, read values from the view's locals one key at a time, rather than converting them to a Hash first. (@timriley in #1644)
+  - Middleware in a block can't send a request to a different route. If it changes the request method, the app responds with 405. Put middleware that should affect routing, such as `Rack::MethodOverride`, in `config.middleware`.
+  - For a request that matches no route, the middleware of the deepest block matching the path still runs. So authentication in `scope "admin"` also covers unknown paths under `/admin`.
+  - Blocks with the same path share their middleware.
+  - `use` at the top of a slice's `config/routes.rb` runs after routing when the app includes the slice with `slice`.
+- **Breaking:** Name the params for routes nested under `resources` after the resource name, rather than its `path:`. `resources :cafes, path: "coffee-shops" do resources :reviews end` now gives `/coffee-shops/:cafe_id/reviews`. Previously, a `path:` with a dash or a slash gave an invalid param name, and the nested routes did not match any request. Apps that use a `path:` and read the old param name (for example, `article_id` for `resources :posts, path: "articles"`) will need to read the new name (`post_id`). (@timriley in #1643)
+- Dry Validation contracts in a slice, and those given to actions as `params do`/`contract do` blocks, now give error messages in the slice's current locale (falling back to English) rather than always in English. Set `config.messages.backend = :yaml` on a contract to keep the previous behaviour. (@parndt in #1662)
+- Respond with a 422 status for an invalid CSRF token (`Hanami::Action::InvalidCSRFTokenError`) when `config.render_errors` is enabled, rather than a 500. If the app has no `public/422.html`, the response has a plain text body. (@timriley in #1673)
+- Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley in #1673)
+- Format `Date`, `Time` and `DateTime` values in `f.date_field`, `f.datetime_local_field`, `f.time_field`, `f.month_field` and `f.week_field` the way browsers expect. For example, a `Time` value in `f.datetime_local_field` is now `2024-01-01T10:00`, not `2024-01-01 10:00:00 +1000` (which browsers reject, and would show as empty). You no longer need to pass a formatted `value:`, so after a failed form submission the field keeps what the user typed. String values (including request params) are not changed. (@timriley in #1675)
+- Give the slice, rather than its config, to `Hanami::Webconsole::Middleware`. (@timriley in #1658)
 
-    With the lazy exposures in Hanami View 3.1, this ensures form rendering no longer runs every exposure in the view, only the ones the form reads.
-- Give the slice, rather than its config, to `Hanami::Webconsole::Middleware`. This requires the matching version of hanami-webconsole. (@timriley in #1658)
-- Require dry-system 1.3 or later, for reloading code in place.
+### Deprecated
+
+- Deprecate `f.datetime_field`. HTML no longer has a `datetime` input type, so browsers show it as a plain text field. Use `f.datetime_local_field` instead. `f.datetime_field` will be removed in a future version. (@timriley in #1673)
 
 ### Removed
 
+- **Breaking:** Remove `path_prefix:` from `config.middleware.use`. A prefix other than `"/"` now raises a `Hanami::UnsupportedMiddlewareSpecError`. Call `use` inside a `scope` or `slice` block in your routes instead. (@timriley in #1677)
 - Remove the `inspector:` argument from `Hanami::Slice.router`, since Hanami Router no longer uses an inspector. To list a slice's routes, call `#routes` on its router. (@afomera in #1624)
 
 ### Fixed
 
-- Use the `as:` option of `resources` for all route names. Member routes now use its singular form (`resources :books, as: :publications` gives `publication`, `new_publication` and `edit_publication`), and the index route keeps its own `publications` name instead of being overwritten by the show route. Routes nested under the resource now use it too, giving `publication_reviews` rather than `book_reviews`. (@timriley in #1643)
-- Name the params for routes nested under `resources` after the resource name, rather than its `path:`. `resources :cafes, path: "coffee-shops" do resources :reviews end` now gives `/coffee-shops/:cafe_id/reviews`. Previously, a `path:` with a dash or a slash gave an invalid param name, and the nested routes did not match any request. Apps that use a `path:` and read the old param name (for example, `article_id` for `resources :posts, path: "articles"`) will need to read the new name (`post_id`). (@timriley in #1643)
-- Give the index and create routes of `resources` with an uncountable name (like `news`) a name with an `_index` suffix (`news_index`). Previously these shared the `news` name with the show route, which left the index route without a usable name. (@timriley in #1643)
-- Name routes nested under a singular `resource` using the resource's name as given, matching the resource's own routes. `resource :settings do resources :items end` now gives `settings_items` rather than `setting_items`. (@timriley in #1643)
-- Resolve the `routes` helper in slice view contexts from the app, so views and actions in a slice generate the same named paths. (@aaronmallen in #1630)
 - Load only a slice's configured translation files into its default `i18n` backend. Previously, the backend also loaded the files in the global `I18n.load_path` on its first lookup, and these could override the slice's own translations. (@timriley in #1664)
 
     If you added translation files to `I18n.load_path` and used them via the `i18n` component, add them to your i18n config instead. Use `config.i18n.load_path` for a single slice, or `config.i18n.shared_load_path` for every slice:
@@ -160,25 +124,50 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
     Calling `I18n.t` directly on the global `I18n` module still uses `I18n.load_path`, as before.
 
     Calling `reload!` on the `i18n` component also now reloads the slice's translation files, rather than replacing them with the files in the global `I18n.load_path`. To use files from a gem, add their paths to `config.i18n.load_path` or `config.i18n.shared_load_path`.
-- Detect already-activated gems in `Hanami.bundled?` when running outside of Bundler. Previously, gems like `rack` that were activated as a dependency of another gem were reported as missing, leaving `rack.monitor` unregistered and causing every request to return a 500 error. (@maksim-romanov in #1639)
-- In request logs, include body params parsed by actions (such as from JSON request bodies). Parsed body params were missing from logs in Hanami 3.0 when body parsing moved into Hanami Action. (@timriley in #1649)
-- Instrument and correctly handle errors in views in templates when auto-render is used. (@katafrakt in #1660)
-- Apply slice config to actions and views in a slice that inherit directly from `Hanami::Action` or `Hanami::View`. Previously these missed every setting the slice shared with the app, such as default headers and accepted formats. (@parndt in #1656)
+- Add middleware given `before:` just before the named middleware, in both `config.middleware.use` and `use` in your routes. Previously, unless the named middleware was first, the new middleware was added one place too early. For example, with `A`, `B` and `C` added, `use X, before: C` gave `A, X, B, C` rather than `A, B, X, C`. (@timriley in #1677)
+- Run middleware added with `use` in a `resources` block for all the resource's routes, including `index` and `create`. Previously this middleware ran only for paths below the resource's ID segment, such as `/books/new` and `/books/1`, so `GET /books` and `POST /books` skipped it. (@timriley in #1677)
+- **Possibly breaking:** Use the `as:` option of `resources` for all the resource's route names, and pass it through the inflector in the same way as the resource name. Previously `as:` was used exactly as given, and not for every route. Now, member routes and routes nested under the resource use its singular form, and the index and create routes use its plural form. (@timriley in #1643)
+
+    For example, `resources :books, as: :publications` now gives `publication`, `new_publication` and `edit_publication` for member routes, and `publication_reviews` rather than `book_reviews` for nested routes. The index route keeps its own `publications` name, instead of being overwritten by the show route. `resources :items, as: :data` gives `datum`, `edit_datum` and `datum_reviews`, and `data` for the index route. To change how a name is inflected, add a custom inflection with `config.inflections` in your app.
+- Give the index and create routes of `resources` with an uncountable name (like `news`) a name with an `_index` suffix (`news_index`). Previously these shared the `news` name with the show route, which left the index route without a usable name. (@timriley in #1643)
+- Name routes nested under a singular `resource` using the resource's name as given, matching the resource's own routes. `resource :settings do resources :items end` now gives `settings_items` rather than `setting_items`. (@timriley in #1643)
+- Handle errors raised in views and templates during auto-render in the same way as errors raised in the action. These errors are now instrumented, and the action's `config.handle_exception` mappings now apply to them. Previously, these errors skipped the action's exception handling. (@katafrakt in #1660)
+- Apply slice config to actions and views that inherit directly from `Hanami::Action` or `Hanami::View`. Previously these missed every setting the slice shared with the app, such as default headers and accepted formats. (@parndt in #1656)
+- Resolve the `routes` helper in slice view contexts from the app, so views and actions in a slice generate the same named paths. (@aaronmallen in #1630)
 - Generate content security policy nonces from the config of the slice whose router serves the request, rather than the app's. Previously a slice served through its own `rack_app` used the app's nonce generator. (@parndt in #1653)
-- Build `logger` and `inflector` providers registered on a slice from the slice's own config, rather than the app's. (@parndt in #1613)
-- Allow subclasses of `Hanami::Action`, `Hanami::View`, `Dry::Operation` and other Hanami-integrated classes to be defined before the Hanami app is defined. Previously, this raised a `Hanami::ComponentLoadError`, which could break gems that define such subclasses when they are required. Hanami now leaves these early subclasses unconfigured, and continues to configure any classes later defined within a slice's namespace. (@timriley in #1666)
+- In request logs, include body params parsed by actions (such as from JSON request bodies). Parsed body params were missing from logs in Hanami 3.0 when body parsing moved into Hanami Action. (@timriley in #1649)
+- Use the app name as the `progname` when logging a request error. Previously the exception message was the `progname`, so a log entry for `raise "boom"` started with `[boom] [ERROR]` in development, and had `"progname":"boom"` in production JSON logs. For this, Hanami now requires dry-logger 1.4 or later. (@timriley in #1678)
 - Register Hanami's first-party provider sources when `Hanami::Slice` loads, rather than when a slice is prepared. This allows `configure_provider` to be called within an app or slice class body. (@timriley in #1636)
 - Configure a slice's provider registrar when the slice class is defined rather than when it is prepared. Calling `register_provider` from within a slice class body previously left the slice with Dry System's default registrar, leading to errors when the slice was prepared. (@timriley in #1636)
+- Build `logger` and `inflector` providers registered on a slice from the slice's own config, rather than the app's. (@parndt in #1613)
+- Allow subclasses of `Hanami::Action`, `Hanami::View`, `Dry::Operation` and other Hanami-integrated classes to be defined before the Hanami app is defined. Previously, this raised a `Hanami::ComponentLoadError`, which could break gems that define such subclasses when they are required. Hanami now leaves these early subclasses unconfigured, and continues to configure any classes later defined within a slice's namespace. (@timriley in #1666)
 - Return `false` from `Hanami::Slice.app?`, rather than raising `Hanami::AppLoadError`, when no app is defined. (@parndt in #1612)
+- Detect already-activated gems in `Hanami.bundled?` when running outside of Bundler. Previously, gems like `rack` that were activated as a dependency of another gem were reported as missing, leaving `rack.monitor` unregistered and causing every request to return a 500 error. (@maksim-romanov in #1639)
 - Register only ROM classes from the `relations`, `db/commands` and `db/mappers` directories, leaving any other classes in those directories untouched. (@aaronmallen in #1629)
 - Raise a helpful error when the `pg` gem is missing for `postgresql://` database URLs, as already happened for `postgres://` URLs. (@parndt in #1647)
-- Work around a [JRuby bug](https://github.com/jruby/jruby/issues/10115). (@timriley in #1667)
+- Select the matching options in a multiple `f.select` when the field's value is an array, from either request params or form values. Option values and field values are now compared as strings, so integer option values match string params. (@timriley in #1673)
+- When calling `helpers.form_for` inside a part, use the part as the default form values, as already documented. For example, `helpers.form_for("post", ...)` inside a post part fills the fields from the part. Request params still take priority. (@timriley in #1673)
+- In `f.image_button`, keep relative URLs, such as `"/images/button.png"` or a URL from `asset_url`. Previously these gave an empty `src`. `f.image_button` now escapes its source URL but no longer changes it, the same as `image_tag`. (@timriley in #1673)
+- Keep the value of `f.url_field` when it has no `http`, `https` or `mailto` scheme, such as `"example.com"`. Previously the field was empty, so saving an edit form could erase the stored value. The value is still escaped. (@timriley in #1673)
 
 ### Security
 
+- Raise an `ArgumentError` from `form_for` when its URL uses a `javascript:` or `data:` scheme, since this would run script when the form is submitted. Schemes are found the way browsers find them, ignoring case, tabs, newlines and leading control characters. To allow such a URL, mark it as HTML safe. (@timriley in #1673)
 - When a database gem is missing, give only the database URL's scheme in the error message, rather than the full URL, which may contain credentials. (@timriley in #1670)
 
-[3.1.0.rc1]: https://github.com/hanami/hanami/compare/v3.0.3...v3.1.0.rc1
+[Unreleased]: https://github.com/hanami/hanami/compare/v3.0.0...main
+
+## [3.1.0.rc1.1] - 2026-11-27
+
+Pre-release. All changes are included in the 3.1.0 notes above. See the [3.1.0.rc1.1 CHANGELOG](https://github.com/hanami/hanami/blob/v3.1.0.rc1.1/CHANGELOG.md) for the notes as released.
+
+[3.1.0.rc1.1]: https://github.com/hanami/hanami/compare/v3.0.0...v3.1.0.rc1.1
+
+## [3.1.0.rc1] - 2026-11-27
+
+Pre-release. All changes are included in the 3.1.0 notes above. See the [3.1.0.rc1 CHANGELOG](https://github.com/hanami/hanami/blob/v3.1.0.rc1/CHANGELOG.md) for the notes as released.
+
+[3.1.0.rc1]: https://github.com/hanami/hanami/compare/v3.0.0...v3.1.0.rc1
 
 ## [3.0.3] - 2026-11-24
 
@@ -194,7 +183,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 
 ### Fixed
 
-- Prefer response exposures over request params when preparing input for the view as part of an action auto-rendering. (@timriley in #1620)
+- Prefer response exposures over request params when preparing input for the view as part of an action auto-rendering. Also drop the `format`, `context` and `layout` request params before auto-rendering, since these are options for the view itself, and a request should not control how the view renders. (@timriley in #1620)
 
 [3.0.2]: https://github.com/hanami/hanami/compare/v3.0.1...v3.0.2
 
@@ -343,7 +332,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Only extend `Dry::Operation` for Hanami’s database layer when the hanami-db gem is bundled. (@timriley in #1490)
 - Address deprecation warnings from previous usage of `JSON.fast_generate`. (@krzykamil in #1546)
 
-## [v2.3.0.beta1] - 2025-10-17
+## [v2.3.0.beta2] - 2025-10-17
 
 ### Changed
 
