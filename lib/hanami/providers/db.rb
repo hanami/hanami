@@ -179,9 +179,11 @@ module Hanami
       end
 
       def configure_gateways
-        # Create gateway configs for gateways detected from database_url ENV vars
         database_urls_from_env = detect_database_urls_from_env
-        database_urls_from_env.keys.each do |key|
+        component_gateway_names = detect_gateway_names_from_env_components
+
+        # Create empty gateway configs for gateways detected from ENV vars
+        detect_gateway_names_from_env(database_urls_from_env, component_gateway_names).each do |key|
           config.gateways[key] ||= Gateway.new
         end
 
@@ -195,8 +197,19 @@ module Hanami
         end
 
         config.gateways.each do |key, gw_config|
+          # A configured database_url takes precedence over ENV vars. Build a URL from component ENV
+          # vars only for gateways still needing one, so that component ENV vars set for other
+          # tools (such as DATABASE_HOST) do not raise errors for gateways that have a URL already.
+          #
+          # Other than the default gateway, a gateway uses component ENV vars only when it has at
+          # least one of its own (such as DATABASE_NAME__EXTRA). Otherwise it would silently share
+          # the default gateway's database.
           gw_config.database_url ||= database_urls_from_env.fetch(key) {
-            raise Hanami::ComponentLoadError, "A database_url for gateway #{key} is required to start :db."
+            if key == :default || component_gateway_names.include?(key)
+              url = build_database_url_from_env(key)
+            end
+
+            url or raise Hanami::ComponentLoadError, "A database_url for gateway #{key} is required to start :db."
           }
 
           ensure_database_gem(gw_config.database_url)
@@ -240,13 +253,15 @@ module Hanami
         }
       end
 
+      # Returns the complete database URLs given in ENV vars, such as DATABASE_URL and
+      # DATABASE_URL__EXTRA.
+      #
+      # URLs built from component ENV vars are not included here. See #build_database_url_from_env.
       def detect_database_urls_from_env
         database_urls = {}
 
-        env_var_prefix = slice.slice_name.name.gsub("/", "__").upcase + "__" unless slice.app?
-
         # Build gateway URLs from ENV vars with specific gateway named suffixes
-        gateway_prefix = "#{env_var_prefix}DATABASE_URL__"
+        gateway_prefix = "#{database_env_var_prefix}DATABASE_URL__"
         ENV.select { |(k, _)| k.start_with?(gateway_prefix) }
           .each do |(var, _)|
             gateway_name = var.split(gateway_prefix).last.downcase
@@ -256,7 +271,7 @@ module Hanami
 
         # Set the default gateway from ENV var without suffix
         unless database_urls.key?(:default)
-          fallback_vars = ["#{env_var_prefix}DATABASE_URL", "DATABASE_URL"].uniq
+          fallback_vars = ["#{database_env_var_prefix}DATABASE_URL", "DATABASE_URL"].uniq
 
           fallback_vars.each do |var|
             url = ENV[var]
@@ -264,18 +279,23 @@ module Hanami
           end
         end
 
-        # Build URLs from component ENV vars for any gateways without a complete URL
-        gateway_names = [:default, *detect_gateway_names_from_env_components(env_var_prefix)]
-        (gateway_names - database_urls.keys).each do |gateway_name|
-          url = build_database_url_from_env(env_var_prefix, gateway_name)
-          database_urls[gateway_name] = url if url
-        end
+        database_urls.transform_values { database_url_for_env(_1) }
+      end
 
-        if Hanami.env?(:test)
-          database_urls.transform_values! { Hanami::DB::Testing.database_url(_1) }
-        end
-
-        database_urls
+      # Returns the names of the gateways detected from ENV vars: those with complete URLs, plus
+      # those with component ENV vars.
+      #
+      # Gateway-suffixed component ENV vars (such as DATABASE_HOST__EXTRA) detect their gateway.
+      #
+      # The unsuffixed component ENV vars (such as DATABASE_HOST) may be set for other tools, so
+      # they are included for the default gateway only when a scheme is also given. Without a
+      # scheme, the default gateway is still created when no other gateways exist, and then its URL
+      # is built (or an error raised) as usual.
+      def detect_gateway_names_from_env(database_urls_from_env, component_gateway_names)
+        names = [*database_urls_from_env.keys, *component_gateway_names]
+        # A nil gateway suffix looks up the unsuffixed vars, for the default gateway
+        names << :default if database_url_component_from_env("DATABASE_SCHEME", nil)
+        names.uniq
       end
 
       # ENV vars (without any slice prefix or gateway name suffix) from which a database URL can be
@@ -300,12 +320,12 @@ module Hanami
 
       # Returns the names of the gateways with component ENV vars carrying a gateway name suffix,
       # such as DATABASE_HOST__EXTRA.
-      def detect_gateway_names_from_env_components(env_var_prefix)
+      def detect_gateway_names_from_env_components
         DATABASE_URL_COMPONENT_VARS.flat_map { |var|
-          gateway_prefix = "#{env_var_prefix}#{var}__"
+          gateway_prefix = "#{database_env_var_prefix}#{var}__"
 
-          ENV.keys
-            .select { _1.start_with?(gateway_prefix) }
+          ENV.select { |k, v| k.start_with?(gateway_prefix) && !v.empty? }
+            .keys
             .map { _1.delete_prefix(gateway_prefix).downcase.to_sym }
         }.uniq
       end
@@ -320,20 +340,27 @@ module Hanami
       # SQLite has no server to connect to, so its URL is built from the name alone, which is the
       # path to the database file, such as "db/app.sqlite3".
       #
+      # In the test env, the built URL is for a test database (see #database_url_for_env).
+      #
       # Returns nil if no components are given. Raises an error if components are given without a
       # scheme.
-      def build_database_url_from_env(env_var_prefix, gateway_name)
+      def build_database_url_from_env(gateway_name)
         gateway_suffix = "__#{gateway_name.to_s.upcase}" unless gateway_name == :default
 
         components = DATABASE_URL_COMPONENT_VARS.to_h { |var|
-          [var, database_url_component_from_env(var, env_var_prefix, gateway_suffix)]
+          [var, database_url_component_from_env(var, gateway_suffix)]
         }
 
         return if components.values.all?(&:nil?)
 
         scheme = components["DATABASE_SCHEME"]
-        raise_missing_database_scheme(env_var_prefix, gateway_name, gateway_suffix) unless scheme
+        raise_missing_database_scheme(gateway_name, gateway_suffix) unless scheme
 
+        database_url_for_env(database_url_from_components(scheme, components))
+      end
+
+      # Returns a database URL for the scheme, made from the given component values.
+      def database_url_from_components(scheme, components)
         name = escape_database_url_path(components["DATABASE_NAME"])
 
         case scheme
@@ -359,8 +386,8 @@ module Hanami
         "?#{query}" unless query.empty?
       end
 
-      def raise_missing_database_scheme(env_var_prefix, gateway_name, gateway_suffix)
-        var = "#{env_var_prefix}DATABASE_SCHEME#{gateway_suffix}"
+      def raise_missing_database_scheme(gateway_name, gateway_suffix)
+        var = "#{database_env_var_prefix}DATABASE_SCHEME#{gateway_suffix}"
         alternative = " (or DATABASE_SCHEME)" unless var == "DATABASE_SCHEME"
 
         raise Hanami::ComponentLoadError, <<~STR
@@ -378,10 +405,10 @@ module Hanami
       #
       # This way, gateways and slices can share the components they have in common, and give their
       # own values for the components they do not.
-      def database_url_component_from_env(var, env_var_prefix, gateway_suffix)
+      def database_url_component_from_env(var, gateway_suffix)
         vars = [
-          "#{env_var_prefix}#{var}#{gateway_suffix}",
-          "#{env_var_prefix}#{var}",
+          "#{database_env_var_prefix}#{var}#{gateway_suffix}",
+          "#{database_env_var_prefix}#{var}",
           "#{var}#{gateway_suffix}",
           var
         ].uniq
@@ -421,6 +448,18 @@ module Hanami
 
       def escape_database_url_component(value)
         value.gsub(/[^A-Za-z0-9\-._~]/) { |char| char.bytes.map { format("%%%02X", _1) }.join }
+      end
+
+      # Returns the database URL to use for the given URL from ENV vars. In the test env, this
+      # makes sure the URL is for a test database.
+      def database_url_for_env(url)
+        Hanami.env?(:test) ? Hanami::DB::Testing.database_url(url) : url
+      end
+
+      # Returns the prefix for this slice's database ENV vars, such as "MAIN__". Returns nil for the
+      # app.
+      def database_env_var_prefix
+        slice.slice_name.name.gsub("/", "__").upcase + "__" unless slice.app?
       end
 
       # Raises an error if the relevant database gem for the configured database_url is not

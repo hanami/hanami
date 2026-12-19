@@ -21,7 +21,7 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
     ENV.replace(@env)
   end
 
-  def with_app(&blk)
+  def with_app(provider_config: nil, &blk)
     with_tmp_directory(Dir.mktmpdir) do
       write "config/app.rb", <<~RUBY
         require "hanami"
@@ -33,6 +33,7 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
       RUBY
 
       write "app/relations/.keep", ""
+      write "config/providers/db.rb", provider_config if provider_config
 
       blk.call
     end
@@ -47,6 +48,105 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
       require "hanami/prepare"
 
       expect(database_urls).to eq(default: "sqlite://db/app.sqlite3")
+    end
+  end
+
+  it "prefers a configured database_url over component ENV vars without a scheme" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :default do |gw|
+          gw.database_url = "sqlite://db/configured.sqlite3"
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
+      ENV["DATABASE_HOST"] = "db.example.com"
+      ENV["DATABASE_NAME"] = "other_tool_db"
+
+      require "hanami/prepare"
+
+      expect(database_urls).to eq(default: "sqlite://db/configured.sqlite3")
+    end
+  end
+
+  it "prefers a configured database_url over DATABASE_URL and component ENV vars without a scheme" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :default do |gw|
+          gw.database_url = "sqlite://db/configured.sqlite3"
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
+      ENV["DATABASE_URL"] = "sqlite://db/app.sqlite3"
+      ENV["DATABASE_HOST"] = "db.example.com"
+      ENV["DATABASE_NAME"] = "other_tool_db"
+
+      require "hanami/prepare"
+
+      expect(database_urls).to eq(default: "sqlite://db/configured.sqlite3")
+    end
+  end
+
+  it "prefers a configured gateway database_url over gateway-suffixed component ENV vars without a scheme" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :extra do |gw|
+          gw.database_url = "sqlite://db/extra.sqlite3"
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
+      ENV["DATABASE_URL"] = "sqlite://db/app.sqlite3"
+      ENV["DATABASE_NAME__EXTRA"] = "other_tool_db"
+
+      require "hanami/prepare"
+
+      expect(database_urls).to eq(
+        default: "sqlite://db/app.sqlite3",
+        extra: "sqlite://db/extra.sqlite3"
+      )
+    end
+  end
+
+  it "does not add a default gateway from component ENV vars without a scheme when other gateways are configured" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :extra do |gw|
+          gw.database_url = "sqlite://db/extra.sqlite3"
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
+      ENV["DATABASE_HOST"] = "db.example.com"
+      ENV["DATABASE_NAME"] = "other_tool_db"
+
+      require "hanami/prepare"
+
+      expect(database_urls).to eq(extra: "sqlite://db/extra.sqlite3")
+    end
+  end
+
+  it "does not build a configured gateway's URL from unsuffixed component ENV vars alone" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :extra do |gw|
+          gw.adapter :sql
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
+      ENV["DATABASE_SCHEME"] = "sqlite"
+      ENV["DATABASE_NAME"] = "db/app.sqlite3"
+
+      require "hanami/prepare"
+
+      expect { database_urls }.to raise_error(Hanami::ComponentLoadError, /database_url for gateway extra is required/)
     end
   end
 
@@ -198,8 +298,16 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
     end
   end
 
-  it "raises an error naming the scheme ENV var when a gateway has components but no scheme" do
-    with_app do
+  it "raises an error naming the scheme ENV var when a configured gateway has components but no scheme" do
+    provider_config = <<~RUBY
+      Hanami.app.configure_provider :db do
+        config.gateway :extra do |gw|
+          gw.adapter :sql
+        end
+      end
+    RUBY
+
+    with_app(provider_config:) do
       ENV["DATABASE_URL"] = "sqlite://db/app.sqlite3"
       ENV["DATABASE_NAME__EXTRA"] = "extra_development"
 
