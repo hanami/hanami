@@ -101,6 +101,19 @@ module Hanami
         config.gateways.transform_values { _1.database_url }
       end
 
+      # Returns the migrations table for each SQL gateway, keyed by gateway name (for CLI commands).
+      #
+      # @api private
+      # @since 3.1.0
+      def migrations_tables
+        finalize_config
+
+        config.gateways.each_with_object({}) { |(key, gw_config), tables|
+          adapter = gw_config.adapter
+          tables[key] = adapter.migrations_table if adapter.respond_to?(:migrations_table)
+        }
+      end
+
       private
 
       def parent_db_provider
@@ -111,6 +124,10 @@ module Hanami
 
       def apply_parent_config
         parent_db_provider.source.finalize_config
+
+        # Remember the adapters configured within this slice, before we copy in the parent's. This
+        # lets #apply_parent_gateway_config tell them apart from the copies.
+        @local_adapter_names = config.adapters.to_h.keys
 
         self.class.settings.keys.each do |key|
           # Preserve settings already configured locally
@@ -222,7 +239,7 @@ module Hanami
 
         # If there is an adapter configured within this slice, prefer that, and do not copy the
         # adapter from the parent gateway
-        unless config.adapters[gw_config.adapter_name] || gw_config.configured?(:adapter)
+        unless @local_adapter_names.include?(gw_config.adapter_name) || gw_config.configured?(:adapter)
           gw_config.adapter = parent_gw_config.adapter.dup
         end
       end

@@ -94,6 +94,58 @@ RSpec.describe "DB / Slices", :app_integration do
     end
   end
 
+  specify "slices using a parent gateway with its own adapter config share that adapter config" do
+    with_tmp_directory(@dir = Dir.mktmpdir) do
+      write "config/app.rb", <<~RUBY
+        require "hanami"
+
+        module TestApp
+          class App < Hanami::App
+            config.logger.stream = File::NULL
+          end
+        end
+      RUBY
+
+      write "config/providers/db.rb", <<~RUBY
+        Hanami.app.configure_provider :db do
+          config.adapter :sql do |a|
+            a.extension :is_distinct_from
+          end
+
+          config.gateway :default do |gw|
+            gw.adapter :sql do |a|
+              a.extension :exclude_or_null
+            end
+          end
+        end
+      RUBY
+
+      write "slices/admin/config/providers/db.rb", <<~RUBY
+        Admin::Slice.configure_provider :db do
+          config.adapter :sql do |a|
+            a.extension :string_agg
+          end
+        end
+      RUBY
+
+      write "db/.keep", ""
+      write "slices/admin/relations/.keep", ""
+      write "slices/main/relations/.keep", ""
+
+      ENV["DATABASE_URL"] = sqlite_database_url
+
+      require "hanami/prepare"
+
+      # Main has no adapter config of its own, so it uses the app gateway's adapter
+      expect(Main::Slice["db.gateway"].options[:extensions]).to include :exclude_or_null, :is_distinct_from
+      expect(Main::Slice["db.gateway"]).to be Hanami.app["db.gateway"]
+
+      # Admin configures its own adapter, so it does not use the app gateway's adapter
+      expect(Admin::Slice["db.gateway"].options[:extensions]).to include :string_agg
+      expect(Admin::Slice["db.gateway"].options[:extensions]).not_to include :exclude_or_null
+    end
+  end
+
   specify "slices using the same database_url but different extensions have distinct gateways/connections" do
     with_tmp_directory(@dir = Dir.mktmpdir) do
       write "config/app.rb", <<~RUBY
