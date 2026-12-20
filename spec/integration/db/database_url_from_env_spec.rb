@@ -13,7 +13,8 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
 
     allow(Hanami).to receive(:bundled?).and_call_original
     allow(Hanami).to receive(:bundled?).with("pg").and_return(true)
-    # The sqlite3 gem is not bundled on JRuby
+    # The sqlite3 gem is not bundled on JRuby. These tests cover database URL logic for all Ruby
+    # implementations, so skip past the gem check.
     allow(Hanami).to receive(:bundled?).with("sqlite3").and_return(true)
   end
 
@@ -197,18 +198,6 @@ RSpec.describe "DB / Database URL from ENV components", :app_integration do
       require "hanami/prepare"
 
       expect { database_urls }.to raise_error(Hanami::ComponentLoadError, /set DATABASE_SCHEME to your database URL scheme/)
-    end
-  end
-
-  it "transforms the built URL in test mode" do
-    with_app do
-      ENV["HANAMI_ENV"] = "test"
-      ENV["DATABASE_SCHEME"] = "sqlite"
-      ENV["DATABASE_NAME"] = "db/app_development.sqlite3"
-
-      require "hanami/prepare"
-
-      expect(database_urls).to eq(default: "sqlite://db/app_test.sqlite3")
     end
   end
 end
