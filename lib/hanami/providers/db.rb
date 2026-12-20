@@ -194,10 +194,15 @@ module Hanami
 
         config.gateways.each do |key, gw_config|
           # A configured database_url takes precedence over ENV vars
-          gw_config.database_url ||= database_url_from_env(key)
+          gw_config.database_url ||= env_vars.database_url(key)
 
           unless gw_config.database_url
             raise Hanami::ComponentLoadError, "A database_url for gateway #{key} is required to start :db."
+          end
+
+          # In the test env, make sure the URL is for a test database
+          if Hanami.env?(:test)
+            gw_config.database_url = Hanami::DB::Testing.database_url(gw_config.database_url)
           end
 
           ensure_database_gem(gw_config.database_url)
@@ -239,16 +244,6 @@ module Hanami
             )
           }
         }
-      end
-
-      # Returns the database URL that ENV vars give for the gateway, or nil if there is none.
-      #
-      # In the test env, this makes sure the URL is for a test database.
-      def database_url_from_env(gateway_name)
-        url = env_vars.database_url(gateway_name)
-        return unless url
-
-        Hanami.env?(:test) ? Hanami::DB::Testing.database_url(url) : url
       end
 
       def env_vars

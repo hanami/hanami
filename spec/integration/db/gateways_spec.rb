@@ -166,6 +166,52 @@ RSpec.describe "DB / Gateways", :app_integration do
     end
   end
 
+  it "transforms all database URLs in test mode, whether configured or from ENV vars" do
+    # The sqlite3 gem is not bundled on JRuby. This test covers database URL logic for all Ruby
+    # implementations, so skip past the gem check.
+    allow(Hanami).to receive(:bundled?).and_call_original
+    allow(Hanami).to receive(:bundled?).with("sqlite3").and_return(true)
+
+    with_tmp_directory(@dir = Dir.mktmpdir) do
+      write "config/app.rb", <<~RUBY
+        require "hanami"
+
+        module TestApp
+          class App < Hanami::App
+          end
+        end
+      RUBY
+
+      write "config/providers/db.rb", <<~RUBY
+        Hanami.app.configure_provider :db do
+          config.gateway :default do |gw|
+            gw.database_url = "#{sqlite_database_url("db/default.sqlite3")}"
+          end
+
+          config.gateway :special do |gw|
+            gw.database_url = "#{sqlite_database_url("db/special_development.sqlite3")}"
+          end
+        end
+      RUBY
+
+      ENV["HANAMI_ENV"] = "test"
+      ENV["DATABASE_URL__EXTRA"] = sqlite_database_url("db/extra.sqlite3")
+      ENV["DATABASE_SCHEME__PARTS"] = "sqlite"
+      ENV["DATABASE_NAME__PARTS"] = "db/parts_development.sqlite3"
+
+      require "hanami/prepare"
+
+      database_urls = Hanami.app.container.providers[:db].source.finalize_config.database_urls
+
+      expect(database_urls).to eq(
+        default: sqlite_database_url("db/default_test.sqlite3"),
+        extra: sqlite_database_url("db/extra_test.sqlite3"),
+        parts: "sqlite://db/parts_test.sqlite3",
+        special: sqlite_database_url("db/special_test.sqlite3")
+      )
+    end
+  end
+
   it "applies extensions from the default adapter to explicitly configured gateway adapters" do
     with_tmp_directory(@dir = Dir.mktmpdir) do
       write "config/app.rb", <<~RUBY
