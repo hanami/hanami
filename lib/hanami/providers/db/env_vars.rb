@@ -12,6 +12,19 @@ module Hanami
       # All these vars may have a slice prefix (such as MAIN__DATABASE_URL) and a gateway suffix
       # (such as DATABASE_URL__EXTRA). Empty vars are ignored.
       #
+      # For a slice, the vars are in two tiers, checked in order:
+      #
+      # 1. The slice's own vars, with its prefix, such as MAIN__DATABASE_URL or MAIN__DATABASE_NAME
+      # 2. The unprefixed vars, such as DATABASE_URL or DATABASE_NAME
+      #
+      # When building a URL from the slice's own component vars, any components it does not give
+      # still come from the unprefixed vars. For example, MAIN__DATABASE_NAME may be combined with
+      # DATABASE_SCHEME and DATABASE_HOST.
+      #
+      # Only the default gateway uses the unprefixed tier, so that a slice does not get the app's
+      # other gateways. For the app, which has no prefix, all its vars are its own, in the first
+      # tier.
+      #
       # @api private
       class EnvVars
         # The var (without any slice prefix or gateway suffix) for each URL component.
@@ -42,34 +55,74 @@ module Hanami
         # create a default gateway only when they include a scheme.
         def gateway_names
           names = [*urls.keys, *gateway_names_from_component_suffixes]
-          names << :default if components_for(:default).scheme
+          if slice_complete_url(:default) || unprefixed_complete_url || components_for(:default).scheme
+            names << :default
+          end
           names.uniq
         end
 
         # Returns the database URL that the ENV vars give for the gateway, or nil if there is none.
         #
-        # A complete URL is preferred. Otherwise, the URL is built from component vars. A URL is
-        # built only when this method is called, so that component vars set for other tools (such
-        # as DATABASE_HOST) cannot raise errors for gateways that have a URL from elsewhere.
+        # Checks the slice's own vars first, then the unprefixed vars (see the class docs). Within
+        # each tier, a complete URL is preferred. Otherwise, the URL is built from component vars.
+        #
+        # A URL is built only when this method is called, so that component vars set for other
+        # tools (such as DATABASE_HOST) cannot raise errors for gateways that have a URL from
+        # elsewhere.
+        #
+        # Pass `slice_only: true` to check only the slice's own vars. A URL built from the slice's
+        # own component vars may still take its other components from the unprefixed vars. A slice
+        # that configures its :db provider from its parent does this, since its parent has already
+        # checked the unprefixed vars.
         #
         # Raises an error if component vars are given without a scheme.
-        def database_url(gateway_name)
-          urls.fetch(gateway_name) { build_url_from_components(gateway_name) }
+        def database_url(gateway_name, slice_only: false)
+          slice_database_url(gateway_name) || (unprefixed_url(gateway_name) unless slice_only)
         end
 
         private
 
-        # Returns the complete URLs, such as from DATABASE_URL and DATABASE_URL__EXTRA, keyed by
-        # gateway name.
+        # Returns the URL from the slice's own vars.
+        def slice_database_url(gateway_name)
+          slice_complete_url(gateway_name) || (build_url(gateway_name) if slice_components?(gateway_name))
+        end
+
+        # Returns the complete URL from the slice's own vars, such as MAIN__DATABASE_URL or
+        # MAIN__DATABASE_URL__EXTRA.
+        def slice_complete_url(gateway_name)
+          urls[gateway_name] || (first_value(["#{@prefix}DATABASE_URL"]) if gateway_name == :default)
+        end
+
+        # Returns true if the slice has any component vars of its own for the gateway.
+        #
+        # Other than the default gateway, these must have the gateway's suffix (such as
+        # MAIN__DATABASE_NAME__EXTRA). Otherwise the gateway would silently share the default
+        # gateway's database.
+        def slice_components?(gateway_name)
+          suffix = gateway_suffix(gateway_name)
+
+          COMPONENT_VARS.values.any? { |var|
+            first_value(["#{@prefix}#{var}#{suffix}", *("#{@prefix}#{var}" if gateway_name == :default)])
+          }
+        end
+
+        # Returns the URL from the unprefixed vars. Only the default gateway uses these, and only for
+        # a slice. For the app, all its vars are its own.
+        def unprefixed_url(gateway_name)
+          return unless @prefix && gateway_name == :default
+
+          unprefixed_complete_url || build_url(:default)
+        end
+
+        # Returns the unprefixed complete URL for the default gateway, or nil for the app.
+        def unprefixed_complete_url
+          first_value(["DATABASE_URL__DEFAULT", "DATABASE_URL"]) if @prefix
+        end
+
+        # Returns the complete URLs from the slice's own gateway-suffixed vars, such as
+        # MAIN__DATABASE_URL__EXTRA, keyed by gateway name.
         def urls
-          @urls ||= begin
-            urls = values_by_gateway("DATABASE_URL")
-
-            default_url = first_value(["#{@prefix}DATABASE_URL", "DATABASE_URL"])
-            urls[:default] ||= default_url if default_url
-
-            urls
-          end
+          @urls ||= values_by_gateway("DATABASE_URL")
         end
 
         # Returns the names of the gateways with component vars carrying a gateway name suffix, such
@@ -81,15 +134,9 @@ module Hanami
 
         # Builds the gateway's database URL from component vars.
         #
-        # Other than the default gateway, a gateway uses component vars only when it has at least
-        # one of its own (such as DATABASE_NAME__EXTRA). Otherwise it would silently share the
-        # default gateway's database.
-        #
         # Returns nil if no components are given. Raises an error if components are given without
         # a scheme.
-        def build_url_from_components(gateway_name)
-          return unless gateway_name == :default || gateway_names_from_component_suffixes.include?(gateway_name)
-
+        def build_url(gateway_name)
           components = components_for(gateway_name)
           return if components.empty?
 
