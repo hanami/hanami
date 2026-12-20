@@ -110,6 +110,38 @@ RSpec.describe Hanami::Logger::RackFormatter do
     end
   end
 
+  describe "control character escaping" do
+    it "escapes control characters in the path" do
+      output = capture(colorize: false, path: "/a\r\n[test_app] [INFO] forged\e[2J")
+
+      expect(output).to include('/a\r\n[test_app] [INFO] forged\e[2J')
+    end
+
+    it "escapes control characters in the path when colorized" do
+      output = capture(colorize: true, path: "/a\n\e[2J")
+
+      expect(output).to include('/a\n\e[2J')
+    end
+
+    it "escapes control characters in the IP" do
+      output = capture(colorize: false, ip: "1.2.3.4\n\e[31m")
+
+      expect(output).to include('1.2.3.4\n\e[31m')
+    end
+
+    it "replaces invalid UTF-8 bytes rather than raising an error" do
+      output = capture(colorize: false, path: "/a\xFF\n")
+
+      expect(output).to include("/a\uFFFD\\n")
+    end
+
+    it "leaves non-ASCII characters in the path as they are" do
+      output = capture(colorize: false, path: "/café")
+
+      expect(output).to include("/café")
+    end
+  end
+
   describe "params formatting" do
     it "omits the params line when params are empty" do
       output = capture(colorize: false)

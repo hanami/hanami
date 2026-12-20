@@ -33,6 +33,11 @@ module Hanami
         "HEAD" => :cyan
       }.freeze
 
+      # Matches control characters (such as CR, LF and ESC) that could forge log lines or inject
+      # terminal escape sequences.
+      CONTROL_CHARS_REGEXP = /[[:cntrl:]]/
+      private_constant :CONTROL_CHARS_REGEXP
+
       Colors = Dry::Logger::Formatters::Colors
       private_constant :Colors
 
@@ -44,19 +49,29 @@ module Hanami
       private
 
       def format_values(entry)
-        return super unless colorize?
+        values = super
+        return values unless colorize?
 
         status_color = status_color(entry.to_h[:status])
 
-        super.merge(
+        values.merge(
           verb: Colors.call(VERB_COLORS.fetch(entry.to_h[:verb].to_s.upcase, :gray), entry.to_h[:verb]),
           status: Colors.call(status_color, entry.to_h[:status]),
-          path: Colors.call(status_color, entry.to_h[:path])
+          path: Colors.call(status_color, values[:path])
         )
       end
 
+      # The path and IP come from the request (X-Forwarded-For possibly supplying the IP), so escape
+      # any control characters before they reach the log.
+      def format_path(value) = escape_control_chars(value)
+      def format_ip(value) = escape_control_chars(value)
+
       def format_params(value)
         value unless value.empty?
+      end
+
+      def escape_control_chars(value)
+        value.to_s.scrub.gsub(CONTROL_CHARS_REGEXP) { |char| char.inspect[1..-2] }
       end
 
       def status_color(status)
