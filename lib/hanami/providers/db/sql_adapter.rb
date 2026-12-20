@@ -13,6 +13,9 @@ module Hanami
         # @api private
         setting :connect_sqls, mutable: true
 
+        # @api private
+        setting :migrations_table, default: :schema_migrations
+
         # @api public
         # @since 2.2.0
         def extension(*extensions)
@@ -25,6 +28,50 @@ module Hanami
           config.extensions ||= []
         end
 
+        # Returns the name of the table that records which migrations have run.
+        #
+        # Defaults to `:schema_migrations`.
+        #
+        # @return [Symbol, String, Sequel::SQL::QualifiedIdentifier]
+        #
+        # @see #migrations_table=
+        #
+        # @api public
+        # @since 3.1.0
+        def migrations_table
+          config.migrations_table
+        end
+
+        # Sets the name of the table that records which migrations have run.
+        #
+        # Set this on the default SQL adapter to apply it to every SQL gateway. Set it on a
+        # gateway's own adapter to apply it to that gateway only.
+        #
+        # A gateway adapter that calls {#skip_defaults} still uses the table set on the default
+        # adapter.
+        #
+        # Give a schema-qualified table as `Sequel[:schema][:table]`.
+        #
+        # @example Set for every gateway
+        #   config.adapter :sql do |a|
+        #     a.migrations_table = :hanami_migrations
+        #   end
+        #
+        # @example Set for one gateway
+        #   config.gateway :legacy do |gw|
+        #     gw.adapter :sql do |a|
+        #       a.migrations_table = :hanami_migrations
+        #     end
+        #   end
+        #
+        # @param table [Symbol, String, Sequel::SQL::QualifiedIdentifier]
+        #
+        # @api public
+        # @since 3.1.0
+        def migrations_table=(table)
+          config.migrations_table = table
+        end
+
         # @api private
         def connect_sqls
           config.connect_sqls ||= []
@@ -34,12 +81,19 @@ module Hanami
         def configure_from_adapter(other_adapter)
           super
 
-          return if skip_defaults?
-
           # As part of gateway configuration, every gateway will receive the "any adapter" here,
           # which is a plain `Adapter`, not an `SQLAdapter`. Its configuration will have been merged
           # by `super`, so no further work is required.
           return unless other_adapter.is_a?(self.class)
+
+          # Copy this even when skipping defaults. Unlike plugins and extensions, a gateway cannot
+          # work without a migrations table, so skipping it would silently fall back to
+          # `schema_migrations` and point the gateway at the wrong table.
+          unless config.configured?(:migrations_table)
+            config.migrations_table = other_adapter.migrations_table
+          end
+
+          return if skip_defaults?
 
           extensions.concat(other_adapter.extensions).uniq! unless skip_defaults?(:extensions)
         end

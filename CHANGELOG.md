@@ -26,7 +26,33 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 ## [Unreleased]
 
 ### Added
-- Add a new database configuration option: `migrations_table`.  It defaults to `:schema_migrations`.
+
+- Add `migrations_table` to the SQL adapter config, to change the name of the table that records which migrations have run. It defaults to `:schema_migrations`. (@sandbergja and @timriley in #1615)
+
+    Set it on the default SQL adapter to apply it to every SQL gateway, or on a single gateway's adapter to apply it to that gateway only. Slices inherit the value from their parent. For a table in a specific schema, give `Sequel[:schema][:table]`.
+
+    ```ruby
+    # config/providers/db.rb
+    Hanami.app.configure_provider :db do
+      # Use this table for every SQL gateway
+      config.adapter :sql do |a|
+        a.migrations_table = :hanami_migrations
+      end
+
+      # Use a different table for the legacy gateway only
+      config.gateway :legacy do |gw|
+        gw.adapter :sql do |a|
+          a.migrations_table = :legacy_migrations
+        end
+      end
+    end
+    ```
+
+    If you change this for an existing database, rename its migrations table to match, then run `hanami db structure dump` to update `config/db/structure.sql`. Otherwise `hanami db migrate` will try to run every migration again.
+
+    The `hanami db` commands use this setting. The `#run_migrations` and `#pending_migrations?` methods on a ROM gateway currently do not.
+
+    If you use a custom table, add it to the `except:` list in `spec/support/db/cleaning.rb` (when using hanami-rspec) or `test/support/db/cleaning.rb` (hanami-minitest), so the test database keeps its record of which migrations have run.
 
 - Reload an app's code in place via `Hanami.app.reload`, without restarting the Ruby process. (@afomera and @timriley in #1625, #1672)
 
@@ -156,6 +182,7 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Use the app name as the `progname` when logging a request error. Previously the exception message was the `progname`, so a log entry for `raise "boom"` started with `[boom] [ERROR]` in development, and had `"progname":"boom"` in production JSON logs. For this, Hanami now requires dry-logger 1.4 or later. (@timriley in #1678)
 - Register Hanami's first-party provider sources when `Hanami::Slice` loads, rather than when a slice is prepared. This allows `configure_provider` to be called within an app or slice class body. (@timriley in #1636)
 - Configure a slice's provider registrar when the slice class is defined rather than when it is prepared. Calling `register_provider` from within a slice class body previously left the slice with Dry System's default registrar, leading to errors when the slice was prepared. (@timriley in #1636)
+- Apply adapter config from a parent's gateway (such as `gw.adapter :sql { |a| a.extension :foo }`) to slices that use the same gateway and database. Previously, slices ignored this config whenever the parent also had default adapter config (`config.adapter :sql { ... }`). A slice that configures the adapter itself still uses its own config. (@timriley in #1615)
 - Build `logger` and `inflector` providers registered on a slice from the slice's own config, rather than the app's. (@parndt in #1613)
 - Allow subclasses of `Hanami::Action`, `Hanami::View`, `Dry::Operation` and other Hanami-integrated classes to be defined before the Hanami app is defined. Previously, this raised a `Hanami::ComponentLoadError`, which could break gems that define such subclasses when they are required. Hanami now leaves these early subclasses unconfigured, and continues to configure any classes later defined within a slice's namespace. (@timriley in #1666)
 - Return `false` from `Hanami::Slice.app?`, rather than raising `Hanami::AppLoadError`, when no app is defined. (@parndt in #1612)
