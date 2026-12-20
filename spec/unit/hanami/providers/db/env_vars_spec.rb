@@ -120,5 +120,45 @@ RSpec.describe Hanami::Providers::DB::EnvVars do
       expect { described_class.new(prefix: "MAIN__", env:).database_url(:extra) }
         .to raise_error(Hanami::ComponentLoadError, /set MAIN__DATABASE_SCHEME__EXTRA \(or DATABASE_SCHEME\)/)
     end
+
+    it "prefers a slice's own vars over unprefixed vars" do
+      unprefixed = {"DATABASE_URL" => "sqlite://db/app.sqlite3", "DATABASE_SCHEME" => "postgres"}
+      database_url = ->(env) { described_class.new(prefix: "MAIN__", env: unprefixed.merge(env)).database_url(:default) }
+
+      expect(database_url.({"MAIN__DATABASE_URL" => "sqlite://db/main.sqlite3"})).to eq "sqlite://db/main.sqlite3"
+      expect(database_url.({"MAIN__DATABASE_URL__DEFAULT" => "sqlite://db/main.sqlite3"})).to eq "sqlite://db/main.sqlite3"
+      expect(database_url.({"MAIN__DATABASE_NAME" => "main"})).to eq "postgres://localhost/main"
+    end
+
+    it "uses unprefixed vars for a slice's default gateway" do
+      env = {"DATABASE_URL__DEFAULT" => "sqlite://db/app.sqlite3"}
+      expect(described_class.new(prefix: "MAIN__", env:).database_url(:default)).to eq "sqlite://db/app.sqlite3"
+
+      env = {"DATABASE_SCHEME" => "postgres", "DATABASE_NAME" => "app"}
+      expect(described_class.new(prefix: "MAIN__", env:).database_url(:default)).to eq "postgres://localhost/app"
+    end
+
+    it "does not use unprefixed vars for a slice's other gateways" do
+      env = {"DATABASE_URL__EXTRA" => "sqlite://db/extra.sqlite3", "DATABASE_SCHEME" => "postgres", "DATABASE_NAME__EXTRA" => "extra"}
+
+      expect(described_class.new(prefix: "MAIN__", env:).database_url(:extra)).to be_nil
+    end
+
+    context "with slice_only: true" do
+      def database_url(env)
+        described_class.new(prefix: "MAIN__", env:).database_url(:default, slice_only: true)
+      end
+
+      it "returns nil when only unprefixed vars are given" do
+        expect(database_url({"DATABASE_URL" => "sqlite://db/app.sqlite3"})).to be_nil
+        expect(database_url({"DATABASE_SCHEME" => "postgres", "DATABASE_NAME" => "app", "DATABASE_NAME__DEFAULT" => "app"})).to be_nil
+      end
+
+      it "builds a URL from the slice's own component vars, filling the rest from unprefixed vars" do
+        env = {"DATABASE_SCHEME" => "postgres", "DATABASE_HOST" => "db.example.com", "MAIN__DATABASE_NAME__DEFAULT" => "main"}
+
+        expect(database_url(env)).to eq "postgres://db.example.com/main"
+      end
+    end
   end
 end

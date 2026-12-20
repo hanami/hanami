@@ -193,16 +193,10 @@ module Hanami
         end
 
         config.gateways.each do |key, gw_config|
-          # A configured database_url takes precedence over ENV vars
-          gw_config.database_url ||= env_vars.database_url(key)
+          gw_config.database_url = database_url_for(key, configured_url: gw_config.database_url)
 
           unless gw_config.database_url
             raise Hanami::ComponentLoadError, "A database_url for gateway #{key} is required to start :db."
-          end
-
-          # In the test env, make sure the URL is for a test database
-          if Hanami.env?(:test)
-            gw_config.database_url = Hanami::DB::Testing.database_url(gw_config.database_url)
           end
 
           ensure_database_gem(gw_config.database_url)
@@ -244,6 +238,25 @@ module Hanami
             )
           }
         }
+      end
+
+      # Returns the gateway's database URL, or nil if there is none.
+      #
+      # A slice configuring from its parent uses the same database as its parent, unless it has a
+      # URL of its own.
+      def database_url_for(gateway_name, configured_url:)
+        # With a parent to configure from, check only the slice's own prefixed ENV vars, such as
+        # MAIN__DATABASE_URL. The parent has already checked the unprefixed vars, such as
+        # DATABASE_URL, to find its own URL, which we use below.
+        url = configured_url || env_vars.database_url(gateway_name, slice_only: apply_parent_config?)
+
+        return Hanami::DB::Testing.database_url(url) if url && Hanami.env?(:test)
+        return url if url
+
+        # Use the parent's URL as is. In the test env, the parent has already made it a test
+        # database URL, and making it again may change it. For example, db/development.sqlite3
+        # becomes db/test.sqlite3, and then db/test_test.sqlite3.
+        parent_db_provider.source.config.gateways[gateway_name]&.database_url if apply_parent_config?
       end
 
       def env_vars

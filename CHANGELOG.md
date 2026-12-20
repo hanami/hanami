@@ -100,6 +100,21 @@ A complete Hanami app is composed of multiple gems. For a complete overview of c
 - Give radio buttons from `f.radio_button` a default `id`, made from the field id and the value. For example, `f.radio_button("book.category", "Non-Fiction")` now has `id="book-category-non-fiction"`. Point a label at it with `f.label("Non-fiction", for: "book.category.non-fiction")`. Pass `id:` to use a different id, or `id: nil` for no id. (@timriley in #1673)
 - Format `Date`, `Time` and `DateTime` values in `f.date_field`, `f.datetime_local_field`, `f.time_field`, `f.month_field` and `f.week_field` the way browsers expect. For example, a `Time` value in `f.datetime_local_field` is now `2024-01-01T10:00`, not `2024-01-01 10:00:00 +1000` (which browsers reject, and would show as empty). You no longer need to pass a formatted `value:`, so after a failed form submission the field keeps what the user typed. String values (including request params) are not changed. (@timriley in #1675)
 - Give the slice, rather than its config, to `Hanami::Webconsole::Middleware`. (@timriley in #1658)
+- With `config.db.configure_from_parent` (the default), a slice's database URLs now come from its parent's gateways. Previously, a slice found its URLs only in ENV vars, so a slice failed to start when its parent had a `database_url` configured in `config/providers/db.rb` and no matching ENV var was set. (@timriley in #1682)
+
+    Each of a slice's gateways now finds its URL in this order:
+
+    1. A `database_url` configured in the slice's own provider
+    2. The slice's own prefixed ENV vars, such as `MAIN__DATABASE_URL` or `MAIN__DATABASE_NAME`
+    3. The `database_url` of the parent's gateway with the same name
+
+    Slices no longer read unprefixed ENV vars such as `DATABASE_URL` themselves. They get these through their parent, which reads them in finding its own URL.
+
+    This means a slice now uses the same database as its parent unless you give the slice its own URL. Before, a slice would use `DATABASE_URL` even when its parent had a different `database_url` configured. Nested slices now use their parent slice's URL, such as from `ADMIN__DATABASE_URL`, rather than skipping to `DATABASE_URL`.
+
+    A slice still gets only the gateways it configures itself or that its own ENV vars give. It does not get the parent's other gateways.
+
+    A slice's own component vars now also take precedence over unprefixed complete URLs. With `MAIN__DATABASE_NAME=main` and `DATABASE_URL` both set, the `main` slice now uses a URL built from its own `MAIN__DATABASE_NAME`. Previously, it ignored `MAIN__DATABASE_NAME` and used `DATABASE_URL`. A URL built from component vars needs a scheme, so if you set slice-prefixed component vars like this without a `DATABASE_SCHEME` (or `MAIN__DATABASE_SCHEME`), your slice will now raise an error until you set one. Slices with `config.db.configure_from_parent = false` still read unprefixed ENV vars, and now also read `DATABASE_URL__DEFAULT`.
 
 ### Deprecated
 
