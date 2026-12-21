@@ -109,7 +109,7 @@ module Hanami
       # @since 2.0.0
       attr_reader :container
 
-      # Returns the app: Hanami.app when one is defined, or otherwise the outermost slice.
+      # Returns the app: `Hanami.app` when one is defined, or otherwise the outermost slice.
       #
       # The app provides the config, base components and routes helper shared by the slices within
       # it. With no Hanami app defined, a slice with no parent acts as the app for itself and the

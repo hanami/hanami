@@ -62,8 +62,8 @@ module Hanami
         Hanami.app? ? Hanami.app.with_slices : standalone_slices
       end
 
-      # Standalone slices (no app in the process): every slice class still reachable via its
-      # constant, most specific namespace first
+      # Returns the slices of a process with no app: every slice class still reachable via its
+      # constant, most specific namespace first.
       def standalone_slices
         slice_descendants(Hanami::Slice)
           .reject { |slice| slice.name.nil? || slice <= Hanami::App }
@@ -71,7 +71,7 @@ module Hanami
           .sort_by { |slice| -slice.name.length }
       end
 
-      # Includes slices inheriting from other slice classes, which Class#subclasses alone omits
+      # Includes slices inheriting from other slice classes, which `Class#subclasses` alone omits.
       def slice_descendants(klass)
         klass.subclasses.flat_map { |subclass| [subclass, *slice_descendants(subclass)] }
       end

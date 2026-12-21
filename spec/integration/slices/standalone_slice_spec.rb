@@ -129,6 +129,19 @@ RSpec.describe "Slices / Standalone slices", :app_integration do
         expect(Hanami.app?).to be false
       end
     end
+
+    specify "a content security policy nonce is served without an app" do
+      with_tmp_directory(Dir.mktmpdir) do
+        write_slice("PagesFeature", "pages_feature")
+        require File.join(Dir.pwd, "pages_feature/lib/pages_feature")
+        PagesFeature::Slice.config.actions.content_security_policy[:script_src] = "'self' 'nonce'"
+        PagesFeature::Slice.prepare
+
+        get "/pages"
+        expect(last_response.status).to eq 200
+        expect(last_response.headers["Content-Security-Policy"]).to match(/script-src 'self' 'nonce-[^']+'/)
+      end
+    end
   end
 
   specify "a standalone slice renders views from templates in its own root" do
@@ -246,20 +259,6 @@ RSpec.describe "Slices / Standalone slices", :app_integration do
 
       admin.prepare
       expect(admin["actions.index"]).to be_an_instance_of ParentFeature::Admin::Actions::Index
-    end
-  end
-
-  specify "a standalone slice serves a content security policy nonce" do
-    with_tmp_directory(Dir.mktmpdir) do
-      write_slice("PagesFeature", "pages_feature")
-      require File.join(Dir.pwd, "pages_feature/lib/pages_feature")
-      PagesFeature::Slice.config.actions.content_security_policy[:script_src] = "'self' 'nonce'"
-      PagesFeature::Slice.prepare
-
-      response = Rack::MockRequest.new(PagesFeature::Slice.rack_app).get("/pages")
-
-      expect(response.status).to eq 200
-      expect(response.headers["Content-Security-Policy"]).to match(/script-src 'self' 'nonce-[^']+'/)
     end
   end
 
