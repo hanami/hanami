@@ -147,7 +147,9 @@ module Hanami
       # @api public
       # @since 2.0.0
       def config
-        @config ||=
+        @config ||= begin
+          @config_app = app
+
           if app?
             Hanami::Config.new(app_name: slice_name, env: Hanami.env)
           else
@@ -156,6 +158,7 @@ module Hanami
               slice_config.root = nil
             end
           end
+        end
       end
 
       # Evaluates the block for a given app environment only.
@@ -984,6 +987,7 @@ module Hanami
       def prepare_slice
         return self if prepared?
 
+        ensure_config_app
         config.finalize!
 
         ensure_slice_name
@@ -1048,6 +1052,19 @@ module Hanami
             "constants must not already be defined"
           )
         end
+      end
+
+      # A slice's config is copied from its app once, so a slice whose config was read with no
+      # Hanami app defined must not then be prepared within one: it would keep a config of its own
+      # rather than the app's.
+      def ensure_config_app
+        return if @config_app.nil? || !Hanami.app? || @config_app.equal?(Hanami.app)
+
+        raise(
+          SliceLoadError,
+          "#{self} config was built for #{@config_app}, but its app is now #{app}. " \
+          "Define the Hanami app before reading the slice's config."
+        )
       end
 
       def ensure_root

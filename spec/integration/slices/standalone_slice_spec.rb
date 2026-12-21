@@ -3,9 +3,10 @@
 require "rack/test"
 
 RSpec.describe "Slices / Standalone slices", :app_integration do
-  # No Hanami::App is ever defined in these examples. These modules are removed
+  # No Hanami::App is defined in these examples, except where one is defined after a slice to
+  # show the slice refuses to prepare inside it. These modules are removed
   # between examples by the :app_integration teardown.
-  let(:app_modules) { %i[PagesFeature BooksFeature ParentFeature BaseFeature] }
+  let(:app_modules) { %i[PagesFeature BooksFeature ParentFeature BaseFeature TestApp] }
 
   def write_slice(module_name, path_name)
     write "#{path_name}/lib/#{path_name}.rb", <<~RUBY
@@ -245,6 +246,42 @@ RSpec.describe "Slices / Standalone slices", :app_integration do
 
       admin.prepare
       expect(admin["actions.index"]).to be_an_instance_of ParentFeature::Admin::Actions::Index
+    end
+  end
+
+  specify "a standalone slice serves a content security policy nonce" do
+    with_tmp_directory(Dir.mktmpdir) do
+      write_slice("PagesFeature", "pages_feature")
+      require File.join(Dir.pwd, "pages_feature/lib/pages_feature")
+      PagesFeature::Slice.config.actions.content_security_policy[:script_src] = "'self' 'nonce'"
+      PagesFeature::Slice.prepare
+
+      response = Rack::MockRequest.new(PagesFeature::Slice.rack_app).get("/pages")
+
+      expect(response.status).to eq 200
+      expect(response.headers["Content-Security-Policy"]).to match(/script-src 'self' 'nonce-[^']+'/)
+    end
+  end
+
+  specify "a slice whose config was read before the app was defined refuses to prepare inside it" do
+    with_tmp_directory(Dir.mktmpdir) do
+      write_slice("PagesFeature", "pages_feature")
+      require File.join(Dir.pwd, "pages_feature/lib/pages_feature")
+      PagesFeature::Slice.config
+
+      write "config/app.rb", <<~RUBY
+        require "hanami"
+
+        module TestApp
+          class App < Hanami::App
+            config.logger.stream = File::NULL
+          end
+        end
+      RUBY
+      require "hanami/setup"
+
+      expect { PagesFeature::Slice.prepare }
+        .to raise_error(Hanami::SliceLoadError, /config was built for PagesFeature::Slice, but its app is now TestApp::App/)
     end
   end
 
