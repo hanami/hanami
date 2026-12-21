@@ -70,7 +70,7 @@ module Hanami
         # @return [Hanami::Providers::I18n::Backend]
         #
         # @api public
-        # @since x.x.x
+        # @since 3.0.0
         attr_reader :i18n
 
         # @overload def initialize(routes: nil, **kwargs)
