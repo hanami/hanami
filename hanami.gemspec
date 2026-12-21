@@ -35,7 +35,7 @@ Gem::Specification.new do |spec|
   spec.add_runtime_dependency "dry-core", "~> 1.0", "< 2"
   spec.add_runtime_dependency "dry-inflector", "~> 1.0", ">= 1.1.0", "< 2"
   spec.add_runtime_dependency "dry-monitor", "~> 1.0", ">= 1.0.1", "< 2"
-  spec.add_runtime_dependency "dry-system", "~> 1.3"
+  spec.add_runtime_dependency "dry-system", "~> 1.3", ">= 1.3.1"
   spec.add_runtime_dependency "dry-logger", "~> 1.4"
   spec.add_runtime_dependency "hanami-cli", "~> 3.1.0.rc"
   spec.add_runtime_dependency "hanami-utils", "~> 3.1.0.rc"

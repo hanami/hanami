@@ -307,6 +307,16 @@ module Hanami
       end
 
       def register_rom_components(component_type, path)
+        # Classes already registered by an earlier start that raised, which is then retried. ROM
+        # raises if a component is registered twice.
+        #
+        # TODO: This is a temporary measure. When a step raises, dry-system retries it on the same
+        # provider, so `start` runs again with the state the failed attempt left behind (here, the
+        # classes it added to `@rom_config` during `prepare`). We hope to remove this once
+        # dry-system lets a failed provider start again from a clean state, so that providers need
+        # not be safe to start twice.
+        registered = @rom_config.public_send(:"#{component_type}_classes")
+
         components_path = target.source_path.join(path)
         components_path.glob("**/*.rb").each do |component_file|
           component_name = component_file
@@ -319,6 +329,7 @@ module Hanami
           ).then { target.inflector.constantize(_1) }
 
           next unless rom_component_class?(component_type, component_class)
+          next if registered.include?(component_class)
 
           @rom_config.public_send(:"register_#{component_type}", component_class)
         end
