@@ -369,6 +369,31 @@ RSpec.describe "Code loading / Reloading", :app_integration do
 
       expect(app["tracker"]).to eq "replaced!"
     end
+
+    specify "retries a provider's start after it raises, once the cause is fixed" do
+      with_directory(@dir) do
+        write "config/providers/flaky.rb", <<~'RUBY'
+          Hanami.app.register_provider(:flaky) do
+            start do
+              unless File.exist?(File.join(Hanami.app.root, "flaky.ready"))
+                raise "flaky is not ready"
+              end
+
+              register "flaky", "started"
+            end
+          end
+        RUBY
+      end
+
+      reload
+
+      expect { app["flaky"] }.to raise_error(RuntimeError, "flaky is not ready")
+      expect { app["flaky"] }.to raise_error(RuntimeError, "flaky is not ready")
+
+      File.write(File.join(@dir, "flaky.ready"), "")
+
+      expect(app["flaky"]).to eq "started"
+    end
   end
 
   describe "settings" do
