@@ -271,5 +271,59 @@ RSpec.describe "Router / Scoped middleware" do
         ["/api", [[Tag, ["api"], {}, nil]]]
       ]
     end
+
+    context "with scopes that do not change the path" do
+      let(:resolver) { Hanami::Slice::Routing::Resolver.new(slice:) }
+      let(:slice) { double(:slice, slices: {admin: admin_slice}, booted?: false) }
+      let(:admin_slice) { double(:admin_slice, booted?: false) }
+
+      let(:routes) do
+        proc do
+          scope do
+            use Tag, "pathless"
+          end
+
+          scope "/" do
+            use Tag, "slash"
+          end
+
+          scope "admin" do
+            use Tag, "admin"
+
+            scope do
+              use Tag, "admin pathless"
+            end
+          end
+
+          scope "admin" do
+            use Tag, "admin again"
+          end
+
+          resources :books, only: :index do
+            scope do
+              use Tag, "books pathless"
+            end
+          end
+
+          slice :admin, at: "/x" do
+            scope do
+              use Tag, "slice pathless"
+            end
+          end
+        end
+      end
+
+      it "returns the path prefix of each, marked as a scope" do
+        expect(router.middleware_with_paths).to eq [
+          ["/", [[Tag, ["root"], {}, nil]]],
+          ["/ (scope)", [[Tag, ["pathless"], {}, nil]]],
+          ["/ (scope)", [[Tag, ["slash"], {}, nil]]],
+          ["/admin", [[Tag, ["admin"], {}, nil], [Tag, ["admin again"], {}, nil]]],
+          ["/admin (scope)", [[Tag, ["admin pathless"], {}, nil]]],
+          ["/books/:book_id (scope)", [[Tag, ["books pathless"], {}, nil]]],
+          ["/x (scope)", [[Tag, ["slice pathless"], {}, nil]]]
+        ]
+      end
+    end
   end
 end

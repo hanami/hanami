@@ -36,6 +36,8 @@ module Hanami
         @root_middleware = Routing::Middleware::Stack.new
         # The middleware given to `use` inside a `scope` or `slice` block, by router scope.
         @scope_middleware = {}
+        # The path prefix of each scope in @scope_middleware, for listing the middleware.
+        @scope_path_prefixes = {}
 
         @resource_stack = []
 
@@ -79,6 +81,7 @@ module Hanami
           if scope.root?
             root_middleware
           else
+            @scope_path_prefixes[scope] ||= @path_prefix.to_s
             @scope_middleware[scope] ||= Routing::Middleware::Stack.new
           end
 
@@ -89,6 +92,11 @@ module Hanami
       # its path, and one for each router scope given middleware with {#use}, with the scope's path.
       # The entries are those yielded by {Routing::Middleware::Stack#each}. This is for listing the
       # middleware, such as in the `hanami middleware` command.
+      #
+      # A scope that does not change the path (a scope without a path, or `scope "/"`) has the path
+      # prefix of its routes followed by " (scope)", such as "/ (scope)" or "/admin (scope)". This
+      # shows that its middleware runs only for the routes in its blocks, unlike the root middleware
+      # at "/", or the middleware of the scope that encloses it.
       #
       # Two scopes can have the same path, such as `scope("a") { scope("b") }` and `scope("a/b")`.
       # Each gets its own pair.
@@ -101,7 +109,9 @@ module Hanami
       # @api private
       def middleware_with_paths
         [[::Hanami::Router::DEFAULT_PREFIX, root_middleware.to_a]] +
-          @scope_middleware.map { |scope, middleware| [scope.path, middleware.to_a] }
+          @scope_middleware.map { |scope, middleware|
+            [scope.path || "#{@scope_path_prefixes[scope]} (scope)", middleware.to_a]
+          }
       end
 
       # Yields a block for routes to resolve their action components from the given slice.
@@ -293,6 +303,7 @@ module Hanami
         # are no longer needed.
         remove_instance_variable(:@root_middleware)
         remove_instance_variable(:@scope_middleware)
+        remove_instance_variable(:@scope_path_prefixes)
       end
 
       # Returns the builder for the current `resources` block, for use by the `collection` and
